@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>YD245 Game Lobby</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            height: auto !important;
+            min-height: 100vh !important;
+            box-sizing: border-box;
+        }
+
+        /* =========================================================
+           ၁။ Auth Screen Box
+           ========================================================= */
+        #authScreen.auth-container {
+            position: fixed !important;
+            top: 50% !important;
+            left: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            width: calc(100% - 20px) !important;
+            max-width: 520px !important;
+            min-height: min(82vh, 520px) !important;
+            margin: 0 !important;
+            padding: 26px 22px !important;
+            border-radius: 22px !important;
+            box-sizing: border-box !important;
+            z-index: 2147483640 !important;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65) !important;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        #authScreen.auth-container h2 {
+            font-size: 28px !important;
+            margin-bottom: 8px !important;
+            text-align: center !important;
+        }
+        #authScreen.auth-container > p {
+            font-size: 14.5px !important;
+            margin-bottom: 18px !important;
+            text-align: center !important;
+        }
+        #authScreen .auth-buttons-switch {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr !important;
+            gap: 10px !important;
+            margin-bottom: 18px !important;
+        }
+        #authScreen .auth-buttons-switch .switch-btn {
+            min-height: 46px !important;
+            font-size: 14.5px !important;
+            font-weight: 800 !important;
+            border-radius: 12px !important;
+            cursor: pointer !important;
+        }
+        #authScreen .input-group {
+            margin-bottom: 14px !important;
+        }
+        #authScreen .input-group label {
+            display: block !important;
+            font-size: 14px !important;
+            font-weight: 700 !important;
+            margin-bottom: 6px !important;
+        }
+        #authScreen .input-group input {
+            width: 100% !important;
+            height: 48px !important;
+            padding: 0 14px !important;
+            font-size: 15px !important;
+            border-radius: 12px !important;
+            box-sizing: border-box !important;
+        }
+        #authScreen .confirm-btn {
+            width: 100% !important;
+            min-height: 50px !important;
+            margin-top: 10px !important;
+            font-size: 16.5px !important;
+            font-weight: 900 !important;
+            border-radius: 12px !important;
+            cursor: pointer !important;
+        }
+
+        /* =========================================================
+           ၂။ ဂိမ်း Screen များ မျက်နှာပြင်အပြည့်
+           ========================================================= */
+        #wingoScreen.wingo-screen,
+        #likegoScreen.likego-screen,
+        #bullBullGameScreen.bull-game-screen,
+        #bullBullLoadingScreen.bull-loading-container,
+        #cardGameScreen.card-lobby-container,
+        #msFullScreen,
+        #yd245PrizeScreen,
+        #yd245StandaloneSlotModal {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            max-width: 100vw !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            margin: 0 !important;
+            border-radius: 0 !important;
+            box-sizing: border-box !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch !important;
+            z-index: 2147483645 !important;
+        }
+
+        /* =========================================================
+           ၃။ Me / Profile / Topup / Withdraw Fullscreen Modals
+           ========================================================= */
+        #meModal.modal,
+        #topupModal.modal,
+        #withdrawModal.modal,
+        #agentModal.modal {
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100vw !important;
+            max-width: 100vw !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            inset: 0 !important;
+            border-radius: 0 !important;
+            box-sizing: border-box !important;
+            z-index: 2147483645 !important;
+        }
+        #meModal .modal-content.me-dashboard-content-full,
+        #topupModal .modal-content,
+        #withdrawModal .modal-content,
+        #agentModal .modal-content {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 100vh !important;
+            min-height: 100dvh !important;
+            margin: 0 !important;
+            padding: 14px 14px 24px 14px !important;
+            border-radius: 0 !important;
+            box-sizing: border-box !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 12px !important;
+        }
+        .yd245-me-top-nav {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 8px !important;
+            width: 100% !important;
+        }
+        #meModal .me-grid-options {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 12px !important;
+            width: 100% !important;
+        }
+        #meModal .me-grid-options .me-card {
+            min-height: 96px !important;
+            padding: 14px !important;
+            border-radius: 16px !important;
+            box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: center !important;
+            align-items: flex-start !important;
+            gap: 6px !important;
+            cursor: pointer !important;
+        }
+        #meModal .me-bottom-small-buttons-row {
+            display: grid !important;
+            grid-template-columns: 1fr 1.4fr !important;
+            gap: 10px !important;
+            width: 100% !important;
+            margin-top: auto !important;
+        }
+        #meModal .me-bottom-small-buttons-row .me-small-btn {
+            min-height: 46px !important;
+            font-size: 13px !important;
+            font-weight: 900 !important;
+            border-radius: 12px !important;
+            cursor: pointer !important;
+        }
+        #meModal .me-bottom-small-buttons-row .home-small {
+            background: linear-gradient(90deg, #eab308, #facc15) !important;
+            color: #0f172a !important;
+            border: 1.5px solid #fef08a !important;
+        }
+
+        .yd245-new-back-btn {
+            background: linear-gradient(135deg, #facc15, #eab308);
+            color: #0f172a;
+            border: 1.5px solid #fef08a;
+            border-radius: 9px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 900;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+
+        /* =========================================================
+           ၄။ Lobby Layout နှင့် အကွက်အသစ်ထည့်ရန် Grid ပုံစံ
+           ========================================================= */
+        #lobbyScreen.lobby-container {
+            position: relative !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 100vh !important;
+            height: auto !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            padding-bottom: 135px !important;
+            box-sizing: border-box !important;
+        }
+        #lobbyScreen .lobby-header {
+            padding: 10px 12px !important;
+            gap: 10px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            flex-wrap: wrap !important;
+        }
+        #lobbyScreen .unit-box {
+            padding: 8px 14px !important;
+            border-radius: 12px !important;
+            font-size: 14px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+        #lobbyScreen .unit-box strong {
+            font-size: 16px !important;
+            font-weight: 900 !important;
+        }
+        #lobbyScreen .header-action-buttons {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        #lobbyScreen .topup-btn,
+        #lobbyScreen .withdraw-btn {
+            padding: 9px 15px !important;
+            font-size: 13.5px !important;
+            font-weight: 900 !important;
+            border-radius: 10px !important;
+            min-height: 38px !important;
+            cursor: pointer !important;
+        }
+        #lobbyScreen .categories-scroll {
+            padding: 0 12px !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            flex-wrap: wrap !important;
+        }
+        #lobbyScreen .categories-scroll .cat-item {
+            background: #eab308;
+            color: #000;
+            font-weight: 900;
+            border-radius: 11px;
+            padding: 9px 18px;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+            user-select: none;
+        }
+
+        /* ဖဲဂိမ်းများ ခေါင်းစဉ်နှင့် အကွက် ၇ ခု Grid */
+        .yd245-section-heading {
+            margin: 12px 12px 4px 12px;
+            padding: 8px 12px;
+            border-radius: 11px;
+            background: linear-gradient(90deg, rgba(234, 179, 8, 0.95), rgba(202, 138, 4, 0.85));
+            color: #0f172a;
+            font-size: 14px;
+            font-weight: 900;
+            border: 1.5px solid #fef08a;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+        #yd245CustomSlotsGrid {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 12px !important;
+            padding: 8px 12px 16px 12px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .yd245-10slot-card {
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            aspect-ratio: 1 / 1.08 !important;
+            border-radius: 16px !important;
+            overflow: hidden !important;
+            border: 1.5px solid rgba(250, 204, 21, 0.75) !important;
+            background: linear-gradient(160deg, #4c0519, #881337) !important;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            cursor: pointer !important;
+            user-select: none;
+        }
+        .yd245-10slot-thumb {
+            width: 100% !important;
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background: rgba(15, 23, 42, 0.35);
+        }
+        .yd245-10slot-thumb img {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            display: block !important;
+            pointer-events: none;
+        }
+        .yd245-10slot-foot {
+            text-align: center !important;
+            font-size: 13px !important;
+            font-weight: 900 !important;
+            color: #fef08a !important;
+            padding: 8px 6px !important;
+            background: rgba(15, 23, 42, 0.82) !important;
+            border-top: 1px solid rgba(250, 204, 21, 0.35) !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            pointer-events: none;
+        }
+
+        /* =========================================================
+           ၅။ Bottom Nav Bar & App ဒေါင်းရန် ကပ်လျက် ခလုတ်
+           ========================================================= */
+        #yd245BottomDock {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            z-index: 2147483640 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            pointer-events: none;
+            box-sizing: border-box !important;
+        }
+        #yd245StickyDownloadBar {
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 12px 4px 12px;
+        }
+        #yd245DownloadAppBtn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: linear-gradient(90deg, #0284c7, #2563eb);
+            color: #ffffff;
+            border: 1.5px solid #bae6fd;
+            border-bottom: none;
+            border-radius: 14px 14px 0 0;
+            padding: 6px 18px;
+            font-size: 12px;
+            font-weight: 900;
+            box-shadow: 0 -2px 10px rgba(2, 132, 199, 0.45);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        #lobbyScreen .bottom-nav-bar {
+            pointer-events: auto;
+            position: relative !important;
+            left: auto !important;
+            right: auto !important;
+            bottom: auto !important;
+            width: 100% !important;
+            min-height: 62px !important;
+            padding: 7px 8px !important;
+            gap: 6px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            box-sizing: border-box !important;
+            background: rgba(15, 23, 42, 0.98) !important;
+            border-top: 1.5px solid rgba(250, 204, 21, 0.65) !important;
+        }
+        #lobbyScreen .bottom-nav-bar .arrow-btn,
+        #lobbyScreen .bottom-nav-bar .daily-task-btn,
+        #lobbyScreen .bottom-nav-bar .promo-square-btn {
+            min-height: 44px !important;
+            padding: 6px 8px !important;
+            font-size: 12px !important;
+            font-weight: 900 !important;
+            border-radius: 10px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            white-space: nowrap !important;
+            cursor: pointer !important;
+        }
+        #lobbyScreen .bottom-nav-bar .nav-task-container {
+            flex: 1 1 0 !important;
+            display: flex !important;
+            position: relative !important;
+        }
+        #lobbyScreen .bottom-nav-bar .nav-task-container .daily-task-btn {
+            width: 100% !important;
+            background: #16a34a !important;
+            color: #ffffff !important;
+            border: 1px solid #86efac !important;
+        }
+        #lobbyScreen .bottom-nav-bar .promo-square-btn {
+            flex: 1 1 0 !important;
+            background: #eab308 !important;
+            color: #0f172a !important;
+            border: 1px solid #fef08a !important;
+        }
+        #lobbyScreen .bottom-nav-bar .bottom-me-btn-square {
+            min-height: 44px !important;
+            padding: 4px 8px !important;
+            border-radius: 10px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            flex-shrink: 0 !important;
+            cursor: pointer !important;
+        }
+        #lobbyScreen .bottom-nav-bar .bottom-me-btn-square img {
+            width: 30px !important;
+            height: 30px !important;
+            border-radius: 8px !important;
+            object-fit: cover !important;
+        }
+        #lobbyScreen .bottom-nav-bar .user-info-text span {
+            display: block;
+            font-size: 10.5px !important;
+            font-weight: 800 !important;
+            line-height: 1.2 !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =========================================================
+         ၁။ AUTH SCREEN (လော့အင် / အကောင့်သစ် အကွက်)
+         ========================================================= -->
+    <div id="authScreen" class="auth-container" style="display:none;">
+        <h2>YD245 Game</h2>
+        <p>ကစားရန် အကောင့်ဝင်ပါ သို့မဟုတ် အကောင့်အသစ်ဖွင့်ပါ</p>
+
+        <div class="auth-buttons-switch">
+            <button type="button" id="loginTabBtn" data-action="login-tab" class="switch-btn active">လော့အင်ဝင်ရန်</button>
+            <button type="button" id="regTabBtn" data-action="register-tab" class="switch-btn">အကောင့်သစ်ဖွင့်ရန်</button>
+        </div>
+
+        <form id="loginForm" data-form="login">
+            <div class="input-group">
+                <label>ဖုန်းနံပါတ်</label>
+                <input type="text" id="loginPhone" placeholder="09xxxxxxxxx" required>
+            </div>
+            <div class="input-group">
+                <label>စကားဝှတ် (Password)</label>
+                <input type="password" id="loginPass" placeholder="စကားဝှတ်ထည့်ပါ" required>
+            </div>
+            <button type="submit" class="confirm-btn">ဝင်ရောက်မည်</button>
+            <p id="loginErrorMsg" class="error-text"></p>
+        </form>
+
+        <form id="registerForm" data-form="register" style="display:none;">
+            <div class="input-group">
+                <label>ဖုန်းနံပါတ်</label>
+                <input type="text" id="regPhone" placeholder="09xxxxxxxxx" required>
+            </div>
+            <div class="input-group">
+                <label>စကားဝှတ် (Password)</label>
+                <input type="password" id="regPass" placeholder="စကားဝှတ်ထည့်ပါ" required>
+            </div>
+            <div class="input-group">
+                <label>စကားဝှတ် အတည်ပြုခြင်း</label>
+                <input type="password" id="regConfirmPass" placeholder="စကားဝှတ်ကို ထပ်ထည့်ပါ" required>
+            </div>
+            <div class="input-group">
+                <label>ဖိတ်ခေါ်ကုတ်</label>
+                <input type="text" id="regInviteCode" placeholder="ဖိတ်ခေါ်ကုတ် ထည့်ပါ">
+            </div>
+            <button type="submit" class="confirm-btn">အကောင့်ဖွင့်မည်</button>
+            <p id="regErrorMsg" class="error-text"></p>
+        </form>
+    </div>
+
+    <!-- =========================================================
+         ၂။ MAIN GAME LOBBY (ပင်မမျက်နှာပြင် အကွက်ပုံစံများ)
+         ========================================================= -->
+    <div id="lobbyScreen" class="lobby-container">
+        <div class="lobby-top-group">
+            <!-- Top Header -->
+            <div class="lobby-header">
+                <div class="unit-box">
+                    <span>လက်ကျန်ငွေ:</span>
+                    <strong id="userUnit">K0.00</strong>
+                </div>
+                <div class="header-action-buttons">
+                    <button type="button" class="topup-btn" data-action="open-topup">ငွေသွင်းရန်</button>
+                    <button type="button" class="withdraw-btn" data-action="open-withdraw">ငွေထုတ်ရန်</button>
+                </div>
+            </div>
+
+            <!-- Category Tabs -->
+            <div class="categories-scroll">
+                <div class="cat-item" data-action="scroll-cards">ဖဲဂိမ်း</div>
+                <div class="cat-item" id="open-slot-btn" data-action="scroll-slots">Slotဂိမ်း</div>
+            </div>
+
+            <!-- ဖဲဂိမ်းများ ခေါင်းစဉ် -->
+            <div class="yd245-section-heading">ဖဲဂိမ်းများ</div>
+
+            <!-- တစ်ကွက်ချင်း အကွက် ၇ ခု -->
+            <div id="yd245CustomSlotsGrid">
+                <div class="yd245-10slot-card" data-game="bullbull" onclick="if(typeof enterBullBullRoom==='function')enterBullBullRoom('Rookie',1200,200);else if(typeof BullTableGame!=='undefined')BullTableGame.openTable('Rookie',1200,200);">
+                    <div class="yd245-10slot-thumb">
+                        <img src="bullbull.png" alt="bullbull" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">bullbull</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="wingo">
+                    <div class="yd245-10slot-thumb">
+                        <img src="wingo.png" alt="wingo" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">wingo</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="lottery">
+                    <div class="yd245-10slot-thumb">
+                        <img src="lottery.png" alt="ထီဂိမ်း" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">ထီဂိမ်း</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="minishan">
+                    <div class="yd245-10slot-thumb">
+                        <img src="megame.png/megame.png" alt="မီနီရှမ်း" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">မီနီရှမ်း</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="prize">
+                    <div class="yd245-10slot-thumb">
+                        <img src="2500000.png/2500000.png" alt="ပြိုင်ပွဲ" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">ပြိုင်ပွဲ</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="dragontiger">
+                    <div class="yd245-10slot-thumb">
+                        <img src="1vs1.png/1vs1.png" alt="ကျားနဂါးတိုက်ပွဲ" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">ကျားနဂါးတိုက်ပွဲ</div>
+                </div>
+
+                <div class="yd245-10slot-card" data-game="sicbo">
+                    <div class="yd245-10slot-thumb">
+                        <img src="sicbo1.png/sic-bo.png" alt="sicbo" loading="eager" decoding="sync">
+                    </div>
+                    <div class="yd245-10slot-foot">sicbo</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- App ဒေါင်းရန် + Bottom Nav Bar ပူးကပ်အပိုင်း -->
+        <div id="yd245BottomDock">
+            <div id="yd245StickyDownloadBar">
+                <button type="button" id="yd245DownloadAppBtn" data-action="download-app">
+                    <span>App ဒေါင်းရန်</span>
+                </button>
+            </div>
+
+            <div class="bottom-nav-bar">
+                <button type="button" class="arrow-btn" data-action="open-exit">ထွက်ရန်</button>
+
+                <div class="nav-task-container" data-action="open-topup">
+                    <button type="button" class="daily-task-btn">ငွေသွင်း</button>
+                    <span id="taskRedDot" class="red-dot-badge" style="display:none;"></span>
+                </div>
+
+                <button type="button" id="yd245BottomPromoBtn" class="promo-square-btn" data-action="open-agent">အေးဂျင့်</button>
+
+                <div class="user-profile-summary bottom-me-btn-square" data-action="open-me">
+                    <img id="displayAvatar" src="https://cdn-icons-png.flaticon.com/512/616/616430.png" alt="Avatar">
+                    <div class="user-info-text">
+                        <span id="displayId">ID: 17651668</span>
+                        <span id="displayName">Player</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ၃။ DYNAMIC CONTAINERS (JS ကနေ အတွင်းပိုင်းထည့်သွင်းမည့် Screen / Modal အခွံများ)
+         ========================================================= -->
+    <div id="wingoScreen" class="wingo-screen" style="display:none;"></div>
+    <div id="likegoScreen" class="likego-screen" style="display:none;"></div>
+    <div id="bullBullLoadingScreen" class="bull-loading-container" style="display:none;"></div>
+    <div id="bullBullGameScreen" class="bull-game-screen" style="display:none;"></div>
+    <div id="cardGameScreen" class="card-lobby-container" style="display:none;"></div>
+    <div id="msFullScreen" style="display:none;"></div>
+    <div id="yd245PrizeScreen" style="display:none;"></div>
+    <div id="yd245StandaloneSlotModal" style="display:none;"></div>
+
+    <!-- ME MODAL အကွက်ပုံစံ -->
+    <div id="meModal" class="modal" style="display:none;">
+        <div class="modal-content me-dashboard-content-full">
+            <div class="yd245-me-top-nav">
+                <button type="button" class="yd245-new-back-btn" data-action="close-me">Back</button>
+                <span style="font-size:15px;font-weight:900;color:#fde047;">အကောင့်အချက်အလက် (ME)</span>
+                <button type="button" class="yd245-new-back-btn" data-action="close-me">ပင်မမျက်နှာပြင်</button>
+            </div>
+
+            <div class="me-profile-header-box" data-action="open-profile">
+                <div class="me-profile-left">
+                    <img id="meModalAvatar" src="https://cdn-icons-png.flaticon.com/512/616/616430.png" alt="Avatar">
+                    <div class="me-profile-texts">
+                        <div class="name-vip-row">
+                            <h4 id="meModalName">Player</h4>
+                            <span class="vip-badge">Vip 0</span>
+                        </div>
+                        <span id="meModalId">UID: 17651668</span>
+                        <span class="edit-profile-sub">ပရိုဖိုင်ပုံနှင့် နာမည်ပြောင်းရန် နှိပ်ပါ</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="me-balance-box">
+                <span>စုစုပေါင်း လက်ကျန်ငွေ</span>
+                <h2 id="meModalUnit">K0.00</h2>
+            </div>
+
+            <div class="me-grid-options">
+                <div class="me-card" data-action="open-vip">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>Vip ဆုကြေး</h4><p>ဆုကြေးများ ရယူရန်</p></div>
+                </div>
+
+                <div class="me-card" data-action="open-gift">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>လက်ဆောင်ကုဒ်</h4><p>ကုဒ်ထည့်သွင်းရန်</p></div>
+                </div>
+
+                <div class="me-card" data-action="open-topup">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>ငွေသွင်းရန်</h4><p>လက်ကျန်ငွေဖြည့်ရန်</p></div>
+                </div>
+
+                <div class="me-card" data-action="open-withdraw">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>ငွေထုတ်ရန်</h4><p>လက်ကျန်ငွေထုတ်ရန်</p></div>
+                </div>
+
+                <div class="me-card" data-action="open-change-pass">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>စကားဝှတ်ပြောင်းမည်</h4><p>လက်ရှိနှင့်အသစ်လဲရန်</p></div>
+                </div>
+
+                <div class="me-card" data-action="open-support">
+                    <div class="me-card-icon"></div>
+                    <div class="me-card-info"><h4>ပြဿနာဖြစ်လျှင်</h4><p>Admin ထံ ဆက်သွယ်ရန်</p></div>
+                </div>
+            </div>
+
+            <div class="me-bottom-small-buttons-row">
+                <button type="button" class="me-small-btn logout-small" data-action="open-exit">အကောင့်ထွက်ရန်</button>
+                <button type="button" class="me-small-btn home-small" data-action="close-me">ပင်မမျက်နှာပြင်သို့သွားမည်</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JS ကနေ အတွင်းပိုင်းထည့်သွင်းမည့် Modal အခွံများ -->
+    <div id="topupModal" class="modal" style="display:none;"></div>
+    <div id="withdrawModal" class="modal" style="display:none;"></div>
+    <div id="agentModal" class="modal" style="display:none;"></div>
+    <div id="promoModal" class="modal" style="display:none;"></div>
+    <div id="giftCodeModal" class="modal" style="display:none;"></div>
+    <div id="vipModal" class="modal" style="display:none;"></div>
+    <div id="profileModal" class="modal" style="display:none;"></div>
+    <div id="changePasswordModal" class="modal" style="display:none;"></div>
+    <div id="exitModal" class="modal" style="display:none;"></div>
+    <div id="betModal" class="modal" style="display:none;"></div>
+    <div id="resultModal" class="modal-dimmed" style="display:none;"></div>
+    <div id="insufficientModal" class="modal" style="display:none;"></div>
+
+    <!-- =========================================================
+         ၄။ အသစ်ရေးဆွဲမည့် JS ဖိုင်များ ချိတ်ဆက်ရန် နေရာ
+         ========================================================= -->
+    <script src="app.js"></script>
+    <script src="login.js"></script>
+    <script src="bullbull.js"></script>
+</body>
+</html>
