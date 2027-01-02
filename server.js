@@ -16,7 +16,7 @@ const io = new Server(server, {
 });
 
 const PORT = process.env.PORT || 3000;
-const DEFAULT_BOT_TOKEN = "9068421591:AAGdIVfge26VtspFddGstSIJ4rqJxNAFy4Q"; // စမ်းပြီးရင် revoke လုပ်ပြီး အသစ်လဲပါ
+const DEFAULT_BOT_TOKEN = "9068421591:AAGdIVfge26VtspFddGstSIJ4rqJxNAFy4Q";
 const DEFAULT_ADMIN_CHAT_ID = "8282362942";
 const DEFAULT_WEBHOOK_URL = "https://yd245lottery.onrender.com/api/telegram/webhook";
 
@@ -69,14 +69,7 @@ function generateDeterministicResult(gameKey, periodId) {
     }
     const special = drawNumbers[drawNumbers.length - 1];
     const sum = drawNumbers.reduce((a, b) => a + b, 0);
-    return {
-      game: gameKey,
-      periodId,
-      numbers: drawNumbers,
-      special,
-      sum,
-      parity: sum % 2 === 0 ? "EVEN" : "ODD"
-    };
+    return { game: gameKey, periodId, numbers: drawNumbers, special, sum, parity: sum % 2 === 0 ? "EVEN" : "ODD" };
   }
 
   if (gameKey === "lottery") {
@@ -92,13 +85,12 @@ function generateDeterministicResult(gameKey, periodId) {
 const usersStore = new Map();
 const depositRequestsStore = new Map();
 const withdrawRequestsStore = new Map();
-const invitesStore = new Map(); // agentId -> member[]
+const invitesStore = new Map();
 const processedBetIds = new Set();
 
 function normalizeAgentId(raw) {
   const digits = String(raw || "").replace(/\D/g, "");
   if (!digits) return "";
-  // ဥပမာ 1155242024511552420 လို နှစ်ခါထပ်နေရင် မူလ ID ကို ပြန်ယူတယ်
   const match245 = digits.match(/^(\d{5,12})245\1$/);
   if (match245 && match245[1]) return match245[1];
   if (digits.length > 12 && digits.length % 2 === 0) {
@@ -110,17 +102,8 @@ function normalizeAgentId(raw) {
 
 function emptyUser(uid) {
   return {
-    userId: uid,
-    balance: 0,
-    totalDeposit: 0,
-    totalWithdraw: 0,
-    requiredBet: 0,
-    remainingBet: 0,
-    deposits: [],
-    withdraws: [],
-    bonuses: [],
-    bets: [],
-    updatedAt: null
+    userId: uid, balance: 0, totalDeposit: 0, totalWithdraw: 0,
+    requiredBet: 0, remainingBet: 0, deposits: [], withdraws: [], bonuses: [], bets: [], updatedAt: null
   };
 }
 
@@ -129,7 +112,6 @@ function loadPersistedStore() {
     if (!fs.existsSync(STORE_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(STORE_FILE, "utf8"));
     if (!raw || typeof raw !== "object") return;
-
     Object.entries(raw.users || {}).forEach(([k, v]) => usersStore.set(String(k), v));
     Object.entries(raw.deposits || {}).forEach(([k, v]) => depositRequestsStore.set(String(k), v));
     Object.entries(raw.withdraws || {}).forEach(([k, v]) => withdrawRequestsStore.set(String(k), v));
@@ -185,28 +167,18 @@ function updateAgentMemberStats(memberUid, opts) {
 }
 
 function fmtK(n) {
-  return "K" + Number(n || 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+  return "K" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 async function tgRequest(method, body) {
-  if (!TG_API || typeof fetch !== "function") {
-    console.warn("[TG] Missing TELEGRAM_BOT_TOKEN or fetch");
-    return null;
-  }
+  if (!TG_API || typeof fetch !== "function") return null;
   try {
     const res = await fetch(`${TG_API}/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
-    const data = await res.json().catch(() => null);
-    if (!data || !data.ok) {
-      console.error(`[TG] ${method} failed:`, data);
-    }
-    return data;
+    return await res.json().catch(() => null);
   } catch (err) {
     console.error(`[TG] ${method} error:`, err);
     return null;
@@ -243,46 +215,26 @@ function parseDepositFromMessageText(text, requestId) {
   const bonusMatch = txt.match(/ဘောနပ်[:\s]*K?\s*([0-9,]+(?:\.[0-9]+)?)/i);
   const txMatch = txt.match(/လုပ်ငန်းစဉ် ID[^:]*[:\s]*([A-Za-z0-9_-]+)/i);
   if (!uidMatch || !amtMatch) return null;
-
   const amount = Number(String(amtMatch[1]).replace(/,/g, ""));
   const bonus = bonusMatch ? Number(String(bonusMatch[1]).replace(/,/g, "")) : 0;
   if (!Number.isFinite(amount) || amount <= 0) return null;
-
   return {
     id: requestId || `dep_fallback_${Date.now()}`,
-    userId: uidMatch[1],
-    method: "KP",
-    methodLabel: "KBZ pay",
-    phone: "",
-    amount,
-    bonus: Number.isFinite(bonus) ? bonus : 0,
+    userId: uidMatch[1], method: "KP", methodLabel: "KBZ pay", phone: "",
+    amount, bonus: Number.isFinite(bonus) ? bonus : 0,
     totalCredit: amount + (Number.isFinite(bonus) ? bonus : 0),
-    txCode: txMatch ? txMatch[1] : "-",
-    time: new Date().toISOString(),
-    status: "pending",
-    credited: false
+    txCode: txMatch ? txMatch[1] : "-", time: new Date().toISOString(), status: "pending", credited: false
   };
 }
 
 async function sendDepositToTelegram(rec) {
-  if (!ADMIN_CHAT_ID) {
-    console.warn("[TG] TELEGRAM_ADMIN_CHAT_ID is empty; skipping deposit alert");
-    return null;
-  }
+  if (!ADMIN_CHAT_ID) return null;
   const tgRes = await tgRequest("sendMessage", {
     chat_id: ADMIN_CHAT_ID,
     text: buildDepositMessageText(rec),
     parse_mode: "HTML",
-    reply_markup: {
-      inline_keyboard: [
-        [
-          { text: "အောင်မြင်ပါသည်", callback_data: `approve:${rec.id}` },
-          { text: "ပယ်ချလိုက်ပါပြီ", callback_data: `reject:${rec.id}` }
-        ]
-      ]
-    }
+    reply_markup: { inline_keyboard: [[{ text: "အောင်မြင်ပါသည်", callback_data: `approve:${rec.id}` }, { text: "ပယ်ချလိုက်ပါပြီ", callback_data: `reject:${rec.id}` }]] }
   });
-
   if (tgRes && tgRes.ok && tgRes.result) {
     rec.telegramChatId = tgRes.result.chat.id;
     rec.telegramMessageId = tgRes.result.message_id;
@@ -292,24 +244,13 @@ async function sendDepositToTelegram(rec) {
 }
 
 async function sendWithdrawToTelegram(rec) {
-  if (!ADMIN_CHAT_ID) {
-    console.warn("[TG] TELEGRAM_ADMIN_CHAT_ID is empty; skipping withdraw alert");
-    return null;
-  }
+  if (!ADMIN_CHAT_ID) return null;
   const tgRes = await tgRequest("sendMessage", {
     chat_id: ADMIN_CHAT_ID,
     text: buildWithdrawMessageText(rec),
     parse_mode: "HTML",
-    reply_markup: {
-      inline_keyboard: [
-        [
-          { text: "ငွေထုတ်အောင်မြင်သည်", callback_data: `wd_approve:${rec.id}` },
-          { text: "မအောင်မြင်ပါ", callback_data: `wd_reject:${rec.id}` }
-        ]
-      ]
-    }
+    reply_markup: { inline_keyboard: [[{ text: "ငွေထုတ်အောင်မြင်သည်", callback_data: `wd_approve:${rec.id}` }, { text: "မအောင်မြင်ပါ", callback_data: `wd_reject:${rec.id}` }]] }
   });
-
   if (tgRes && tgRes.ok && tgRes.result) {
     rec.telegramChatId = tgRes.result.chat.id;
     rec.telegramMessageId = tgRes.result.message_id;
@@ -319,65 +260,36 @@ async function sendWithdrawToTelegram(rec) {
 }
 
 const rooms = {};
-
 function formatMyanmarDateYmd(ms) {
   const mm = new Date(ms + 6.5 * 3600 * 1000);
-  const y = mm.getUTCFullYear();
-  const m = String(mm.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(mm.getUTCDate()).padStart(2, "0");
-  return `${y}${m}${d}`;
+  return `${mm.getUTCFullYear()}${String(mm.getUTCMonth() + 1).padStart(2, "0")}${String(mm.getUTCDate()).padStart(2, "0")}`;
 }
-
 function buildPeriodId(gameKey, bucket, startedAt) {
-  const datePart = formatMyanmarDateYmd(startedAt);
-  return `${gameKey.toUpperCase()}-${datePart}-${bucket}`;
+  return `${gameKey.toUpperCase()}-${formatMyanmarDateYmd(startedAt)}-${bucket}`;
 }
-
 function createRound(gameKey, now = Date.now()) {
   const cfg = GAME_CONFIGS[gameKey];
   const durationMs = cfg.durationSec * 1000;
   const bucket = Math.floor(now / durationMs);
   const startedAt = bucket * durationMs;
-  const endsAt = startedAt + durationMs;
-  const periodId = buildPeriodId(gameKey, bucket, startedAt);
-
-  return {
-    bucket,
-    periodId,
-    game: gameKey,
-    durationSec: cfg.durationSec,
-    startedAt,
-    endsAt,
-    settled: false,
-    result: null
-  };
+  return { bucket, periodId: buildPeriodId(gameKey, bucket, startedAt), game: gameKey, durationSec: cfg.durationSec, startedAt, endsAt: startedAt + durationMs, settled: false, result: null };
 }
-
 function buildInitialHistory(gameKey, now = Date.now(), count = 15) {
   const cfg = GAME_CONFIGS[gameKey];
   const durationMs = cfg.durationSec * 1000;
   const currentBucket = Math.floor(now / durationMs);
   const hist = [];
-
   for (let i = 1; i <= count; i++) {
     const bucket = currentBucket - i;
     const startedAt = bucket * durationMs;
     const periodId = buildPeriodId(gameKey, bucket, startedAt);
-    hist.push({
-      periodId,
-      settledAt: new Date(startedAt + durationMs).toISOString(),
-      result: generateDeterministicResult(gameKey, periodId)
-    });
+    hist.push({ periodId, settledAt: new Date(startedAt + durationMs).toISOString(), result: generateDeterministicResult(gameKey, periodId) });
   }
   return hist;
 }
-
 Object.keys(GAME_CONFIGS).forEach((gameKey) => {
   const now = Date.now();
-  rooms[gameKey] = {
-    currentRound: createRound(gameKey, now),
-    history: buildInitialHistory(gameKey, now, 15)
-  };
+  rooms[gameKey] = { currentRound: createRound(gameKey, now), history: buildInitialHistory(gameKey, now, 15) };
 });
 
 setInterval(() => {
@@ -387,42 +299,17 @@ setInterval(() => {
     const round = room.currentRound;
     const remainingMs = Math.max(0, round.endsAt - now);
     const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
-
     if (now >= round.endsAt && !round.settled) {
       round.settled = true;
       round.result = generateDeterministicResult(gameKey, round.periodId);
-
-      room.history.unshift({
-        periodId: round.periodId,
-        settledAt: new Date(now).toISOString(),
-        result: round.result
-      });
+      room.history.unshift({ periodId: round.periodId, settledAt: new Date(now).toISOString(), result: round.result });
       if (room.history.length > 30) room.history.length = 30;
-
-      io.to(gameKey).emit("game:result", {
-        game: gameKey,
-        periodId: round.periodId,
-        result: round.result,
-        history: room.history.slice(0, 15)
-      });
-
+      io.to(gameKey).emit("game:result", { game: gameKey, periodId: round.periodId, result: round.result, history: room.history.slice(0, 15) });
       room.currentRound = createRound(gameKey, now);
-      io.to(gameKey).emit("game:round_start", {
-        game: gameKey,
-        round: room.currentRound,
-        serverNow: Date.now()
-      });
+      io.to(gameKey).emit("game:round_start", { game: gameKey, round: room.currentRound, serverNow: Date.now() });
       return;
     }
-
-    io.to(gameKey).emit("game:tick", {
-      game: gameKey,
-      periodId: round.periodId,
-      remainingSec,
-      remainingMs,
-      endsAt: round.endsAt,
-      serverNow: now
-    });
+    io.to(gameKey).emit("game:tick", { game: gameKey, periodId: round.periodId, remainingSec, remainingMs, endsAt: round.endsAt, serverNow: now });
   });
 }, 1000);
 
@@ -431,16 +318,8 @@ io.on("connection", (socket) => {
   Object.keys(GAME_CONFIGS).forEach((gKey) => {
     const room = rooms[gKey];
     const remainingMs = Math.max(0, room.currentRound.endsAt - now);
-    socket.emit("game:state", {
-      game: gKey,
-      round: room.currentRound,
-      remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)),
-      remainingMs,
-      history: room.history.slice(0, 15),
-      serverNow: now
-    });
+    socket.emit("game:state", { game: gKey, round: room.currentRound, remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)), remainingMs, history: room.history.slice(0, 15), serverNow: now });
   });
-
   socket.on("game:join", ({ game }) => {
     const validGames = GAME_CONFIGS[game] ? [game] : Object.keys(GAME_CONFIGS);
     validGames.forEach((gKey) => {
@@ -448,41 +327,20 @@ io.on("connection", (socket) => {
       const room = rooms[gKey];
       const t = Date.now();
       const remainingMs = Math.max(0, room.currentRound.endsAt - t);
-      socket.emit("game:state", {
-        game: gKey,
-        round: room.currentRound,
-        remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)),
-        remainingMs,
-        history: room.history.slice(0, 15),
-        serverNow: t
-      });
+      socket.emit("game:state", { game: gKey, round: room.currentRound, remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)), remainingMs, history: room.history.slice(0, 15), serverNow: t });
     });
   });
-
   socket.on("game:get_state", ({ game }) => {
     if (!GAME_CONFIGS[game]) return;
     const room = rooms[game];
     const t = Date.now();
     const remainingMs = Math.max(0, room.currentRound.endsAt - t);
-    socket.emit("game:state", {
-      game,
-      round: room.currentRound,
-      remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)),
-      remainingMs,
-      history: room.history.slice(0, 15),
-      serverNow: t
-    });
+    socket.emit("game:state", { game, round: room.currentRound, remainingSec: Math.max(0, Math.ceil(remainingMs / 1000)), remainingMs, history: room.history.slice(0, 15), serverNow: t });
   });
 });
 
 app.get("/health", (req, res) => {
-  res.json({
-    ok: true,
-    hasBotToken: Boolean(BOT_TOKEN),
-    hasAdminChatId: Boolean(ADMIN_CHAT_ID),
-    webhookUrl: WEBHOOK_URL || null,
-    now: new Date().toISOString()
-  });
+  res.json({ ok: true, hasBotToken: Boolean(BOT_TOKEN), hasAdminChatId: Boolean(ADMIN_CHAT_ID), webhookUrl: WEBHOOK_URL || null, now: new Date().toISOString() });
 });
 
 app.post("/api/invites/bind", (req, res) => {
@@ -490,22 +348,15 @@ app.post("/api/invites/bind", (req, res) => {
   const agentId = normalizeAgentId(b.agentId || b.inviteCode || "");
   const member = b.member || {};
   const memberId = String(member.id || member.uid || "").trim();
-  if (!agentId || !memberId) {
-    return res.status(400).json({ ok: false, error: "Invalid agentId or member" });
-  }
+  if (!agentId || !memberId) return res.status(400).json({ ok: false, error: "Invalid agentId or member" });
   const list = invitesStore.get(agentId) || [];
-  const exists = list.some((m) => String(m.id) === memberId);
-  if (!exists) {
+  if (!list.some((m) => String(m.id) === memberId)) {
     list.unshift({
-      id: memberId,
-      agentId,
-      phone: String(member.phone || ""),
-      name: String(member.name || ""),
+      id: memberId, agentId,
+      phone: String(member.phone || ""), name: String(member.name || ""),
       inviteCode: String(b.inviteCode || member.inviteCode || ""),
       joinType: b.joinType === "link" ? "link" : "code",
-      deposit: Number(member.deposit || 0),
-      bet: Number(member.bet || 0),
-      commission: Number(member.commission || 0),
+      deposit: Number(member.deposit || 0), bet: Number(member.bet || 0), commission: Number(member.commission || 0),
       firstDeposit: Boolean(member.firstDeposit),
       joinedAt: String(member.joinedAt || new Date().toISOString()),
       date: String(member.date || new Date().toISOString().slice(0, 10))
@@ -521,15 +372,11 @@ app.get("/api/invites/members", (req, res) => {
   const rawDigits = raw.replace(/\D/g, "");
   const agentId = normalizeAgentId(raw);
   if (!agentId) return res.status(400).json({ ok: false, error: "Missing agentId" });
-
   const merged = new Map();
   [invitesStore.get(agentId), invitesStore.get(rawDigits), invitesStore.get(raw)].forEach((arr) => {
     if (!Array.isArray(arr)) return;
-    arr.forEach((m) => {
-      if (m && m.id != null) merged.set(String(m.id), m);
-    });
+    arr.forEach((m) => { if (m && m.id != null) merged.set(String(m.id), m); });
   });
-
   res.json({ ok: true, agentId, members: Array.from(merged.values()) });
 });
 
@@ -538,12 +385,7 @@ app.get("/api/games", (req, res) => {
   const payload = {};
   Object.keys(GAME_CONFIGS).forEach((gKey) => {
     const room = rooms[gKey];
-    payload[gKey] = {
-      config: GAME_CONFIGS[gKey],
-      round: room.currentRound,
-      remainingSec: Math.max(0, Math.ceil((room.currentRound.endsAt - now) / 1000)),
-      latestResult: room.history[0] || null
-    };
+    payload[gKey] = { config: GAME_CONFIGS[gKey], round: room.currentRound, remainingSec: Math.max(0, Math.ceil((room.currentRound.endsAt - now) / 1000)), latestResult: room.history[0] || null };
   });
   res.json({ ok: true, serverNow: now, games: payload });
 });
@@ -557,32 +399,19 @@ app.get("/api/games/:game/history", (req, res) => {
 app.get("/api/wallet/:uid", (req, res) => {
   const uid = String(req.params.uid || "").replace(/\D/g, "");
   const rec = usersStore.get(uid) || emptyUser(uid);
-  res.json({
-    ok: true,
-    userId: uid,
-    balance: Number(rec.balance || 0),
-    totalDeposit: Number(rec.totalDeposit || 0),
-    totalWithdraw: Number(rec.totalWithdraw || 0),
-    updatedAt: rec.updatedAt
-  });
+  res.json({ ok: true, userId: uid, balance: Number(rec.balance || 0), totalDeposit: Number(rec.totalDeposit || 0), totalWithdraw: Number(rec.totalWithdraw || 0), updatedAt: rec.updatedAt });
 });
 
 app.post("/api/deposit", (req, res) => {
   const uid = String((req.body && req.body.userId) || "").replace(/\D/g, "");
   const amt = Number(req.body && req.body.amount);
-  if (!uid || !Number.isFinite(amt) || amt <= 0) {
-    return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
-  }
+  if (!uid || !Number.isFinite(amt) || amt <= 0) return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
   const rec = usersStore.get(uid) || emptyUser(uid);
   const nowIso = new Date().toISOString();
   rec.balance = Number(rec.balance || 0) + amt;
   rec.totalDeposit = Number(rec.totalDeposit || 0) + amt;
   rec.updatedAt = nowIso;
-  rec.deposits.unshift({
-    amount: amt,
-    note: (req.body && req.body.note) || "Admin Deposit",
-    time: (req.body && req.body.time) || nowIso
-  });
+  rec.deposits.unshift({ amount: amt, note: (req.body && req.body.note) || "Admin Deposit", time: (req.body && req.body.time) || nowIso });
   usersStore.set(uid, rec);
   updateAgentMemberStats(uid, { addDeposit: amt, firstDeposit: true });
   savePersistedStore();
@@ -595,29 +424,16 @@ app.post("/api/bet/debit", (req, res) => {
   const uid = String(b.userId || "").replace(/\D/g, "");
   const amt = Number(b.amount);
   const betId = b.betId ? String(b.betId) : null;
-  if (!uid || !Number.isFinite(amt) || amt <= 0) {
-    return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
-  }
+  if (!uid || !Number.isFinite(amt) || amt <= 0) return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
   const rec = usersStore.get(uid) || emptyUser(uid);
-  if (betId && processedBetIds.has(betId)) {
-    return res.json({ ok: true, duplicate: true, userId: uid, balance: rec.balance, remainingBet: rec.remainingBet });
-  }
+  if (betId && processedBetIds.has(betId)) return res.json({ ok: true, duplicate: true, userId: uid, balance: rec.balance, remainingBet: rec.remainingBet });
   const cur = Number(rec.balance || 0);
-  if (cur < amt) {
-    return res.status(400).json({ ok: false, error: "Insufficient balance", balance: cur });
-  }
+  if (cur < amt) return res.status(400).json({ ok: false, error: "Insufficient balance", balance: cur });
   const nowIso = new Date().toISOString();
   rec.balance = cur - amt;
   rec.remainingBet = Math.max(0, Number(rec.remainingBet || 0) - amt);
   rec.updatedAt = nowIso;
-  rec.bets.unshift({
-    id: betId || `bet_${Date.now()}`,
-    game: b.gameKey || "unknown",
-    periodId: b.periodId || null,
-    amount: amt,
-    balanceAfter: rec.balance,
-    time: nowIso
-  });
+  rec.bets.unshift({ id: betId || `bet_${Date.now()}`, game: b.gameKey || "unknown", periodId: b.periodId || null, amount: amt, balanceAfter: rec.balance, time: nowIso });
   if (betId) processedBetIds.add(betId);
   usersStore.set(uid, rec);
   updateAgentMemberStats(uid, { addBet: amt });
@@ -631,13 +447,9 @@ app.post("/api/bet/payout", (req, res) => {
   const uid = String(b.userId || "").replace(/\D/g, "");
   const amt = Number(b.amount);
   const payoutId = b.payoutId ? String(b.payoutId) : null;
-  if (!uid || !Number.isFinite(amt) || amt < 0) {
-    return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
-  }
+  if (!uid || !Number.isFinite(amt) || amt < 0) return res.status(400).json({ ok: false, error: "Invalid userId or amount" });
   const rec = usersStore.get(uid) || emptyUser(uid);
-  if (payoutId && processedBetIds.has(payoutId)) {
-    return res.json({ ok: true, duplicate: true, userId: uid, balance: rec.balance });
-  }
+  if (payoutId && processedBetIds.has(payoutId)) return res.json({ ok: true, duplicate: true, userId: uid, balance: rec.balance });
   const nowIso = new Date().toISOString();
   rec.balance = Number(rec.balance || 0) + amt;
   rec.updatedAt = nowIso;
@@ -668,141 +480,57 @@ app.get("/api/deposit/status", (req, res) => {
   const uid = String(req.query.userId || "").replace(/\D/g, "");
   const userRec = usersStore.get(uid) || emptyUser(uid);
   const items = [];
-  for (const dep of depositRequestsStore.values()) {
-    if (!uid || dep.userId === uid) items.push(dep);
-  }
-  res.json({
-    ok: true,
-    userId: uid,
-    balance: Number(userRec.balance || 0),
-    deposits: items
-  });
+  for (const dep of depositRequestsStore.values()) if (!uid || dep.userId === uid) items.push(dep);
+  res.json({ ok: true, userId: uid, balance: Number(userRec.balance || 0), deposits: items });
 });
 
 app.get("/api/withdraw/status", (req, res) => {
   const uid = String(req.query.userId || "").replace(/\D/g, "");
   const userRec = usersStore.get(uid) || emptyUser(uid);
   const items = [];
-  for (const wd of withdrawRequestsStore.values()) {
-    if (!uid || wd.userId === uid) items.push(wd);
-  }
-  res.json({
-    ok: true,
-    userId: uid,
-    balance: Number(userRec.balance || 0),
-    withdraws: items
-  });
+  for (const wd of withdrawRequestsStore.values()) if (!uid || wd.userId === uid) items.push(wd);
+  res.json({ ok: true, userId: uid, balance: Number(userRec.balance || 0), withdraws: items });
 });
 
 app.post("/api/telegram/webhook", async (req, res) => {
   try {
     const cq = req.body && req.body.callback_query;
     if (!cq || !cq.data) return res.json({ ok: true });
-
     const parts = String(cq.data).split(":");
     const action = parts[0];
     const requestId = parts.slice(1).join(":");
 
     if (action === "wd_approve" || action === "wd_reject") {
       const wd = withdrawRequestsStore.get(requestId);
-      if (!wd) {
-        await tgRequest("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "ငွေထုတ်တောင်းဆိုချက် မတွေ့ပါ။",
-          show_alert: true
-        });
-        return res.json({ ok: true });
-      }
-
-      if (wd.status !== "pending") {
-        await tgRequest("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: `ပြီးနှင့်ပြီးပါပြီ (${wd.status})`,
-          show_alert: false
-        });
-        return res.json({ ok: true });
-      }
-
+      if (!wd) return res.json({ ok: true });
+      if (wd.status !== "pending") return res.json({ ok: true });
       const nowIso = new Date().toISOString();
       let badge = "";
-
       if (action === "wd_approve") {
         wd.status = "approved";
         const userRec = usersStore.get(wd.userId) || emptyUser(wd.userId);
         userRec.totalWithdraw = Number(userRec.totalWithdraw || 0) + wd.amount;
         userRec.updatedAt = nowIso;
-        userRec.withdraws.unshift({
-          id: wd.id,
-          phone: wd.phone,
-          amount: wd.amount,
-          status: "approved",
-          time: nowIso
-        });
+        userRec.withdraws.unshift({ id: wd.id, phone: wd.phone, amount: wd.amount, status: "approved", time: nowIso });
         usersStore.set(wd.userId, userRec);
         savePersistedStore();
-
-        io.emit("withdraw:updated", {
-          userId: wd.userId,
-          requestId: wd.id,
-          status: "approved",
-          balance: userRec.balance
-        });
-
+        io.emit("withdraw:updated", { userId: wd.userId, requestId: wd.id, status: "approved", balance: userRec.balance });
         badge = "\n\n<b>အခြေအနေ: ငွေထုတ်အောင်မြင်သည်</b>";
-        await tgRequest("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "ငွေထုတ်အောင်မြင်ကြောင်း အတည်ပြုပြီးပါပြီ။"
-        });
       } else {
         wd.status = "rejected";
         const userRec = usersStore.get(wd.userId) || emptyUser(wd.userId);
-        if (wd.deducted && !wd.refunded) {
-          userRec.balance = Number(userRec.balance || 0) + wd.amount;
-          wd.refunded = true;
-        }
+        if (wd.deducted && !wd.refunded) { userRec.balance = Number(userRec.balance || 0) + wd.amount; wd.refunded = true; }
         userRec.updatedAt = nowIso;
-        userRec.withdraws.unshift({
-          id: wd.id,
-          phone: wd.phone,
-          amount: wd.amount,
-          status: "rejected",
-          refunded: wd.refunded,
-          time: nowIso
-        });
+        userRec.withdraws.unshift({ id: wd.id, phone: wd.phone, amount: wd.amount, status: "rejected", refunded: wd.refunded, time: nowIso });
         usersStore.set(wd.userId, userRec);
         savePersistedStore();
-
-        io.emit("withdraw:updated", {
-          userId: wd.userId,
-          requestId: wd.id,
-          status: "rejected",
-          refunded: wd.refunded,
-          balance: userRec.balance
-        });
-        io.emit("wallet:updated", {
-          userId: wd.userId,
-          balance: userRec.balance,
-          requestId: wd.id
-        });
-
+        io.emit("withdraw:updated", { userId: wd.userId, requestId: wd.id, status: "rejected", refunded: wd.refunded, balance: userRec.balance });
+        io.emit("wallet:updated", { userId: wd.userId, balance: userRec.balance, requestId: wd.id });
         badge = "\n\n<b>အခြေအနေ: မအောင်မြင်ပါ</b>";
-        await tgRequest("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "ငွေထုတ် မအောင်မြင်ကြောင်း မှတ်တမ်းတင်ပြီးပါပြီ။"
-        });
       }
-
-      const msg = cq.message;
-      if (msg) {
-        await tgRequest("editMessageText", {
-          chat_id: msg.chat.id,
-          message_id: msg.message_id,
-          text: buildWithdrawMessageText(wd) + badge,
-          parse_mode: "HTML",
-          reply_markup: { inline_keyboard: [] }
-        });
+      if (cq.message) {
+        await tgRequest("editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: buildWithdrawMessageText(wd) + badge, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } });
       }
-
       return res.json({ ok: true });
     }
 
@@ -811,28 +539,9 @@ app.post("/api/telegram/webhook", async (req, res) => {
       dep = parseDepositFromMessageText(cq.message.text, requestId);
       if (dep) depositRequestsStore.set(dep.id, dep);
     }
-
-    if (!dep) {
-      await tgRequest("answerCallbackQuery", {
-        callback_query_id: cq.id,
-        text: "တောင်းဆိုချက် မတွေ့ပါ။",
-        show_alert: true
-      });
-      return res.json({ ok: true });
-    }
-
-    if (dep.status !== "pending") {
-      await tgRequest("answerCallbackQuery", {
-        callback_query_id: cq.id,
-        text: `ပြီးနှင့်ပြီးပါပြီ (${dep.status})`,
-        show_alert: false
-      });
-      return res.json({ ok: true });
-    }
-
+    if (!dep || dep.status !== "pending") return res.json({ ok: true });
     const nowIso = new Date().toISOString();
     let badge = "";
-
     if (action === "approve") {
       dep.status = "approved";
       if (!dep.credited) {
@@ -840,50 +549,22 @@ app.post("/api/telegram/webhook", async (req, res) => {
         userRec.balance = Number(userRec.balance || 0) + dep.totalCredit;
         userRec.totalDeposit = Number(userRec.totalDeposit || 0) + dep.amount;
         userRec.updatedAt = nowIso;
-        userRec.deposits.unshift({
-          amount: dep.amount,
-          bonus: dep.bonus,
-          totalCredit: dep.totalCredit,
-          note: `${dep.methodLabel} (${dep.txCode})`,
-          time: nowIso
-        });
+        userRec.deposits.unshift({ amount: dep.amount, bonus: dep.bonus, totalCredit: dep.totalCredit, note: `${dep.methodLabel} (${dep.txCode})`, time: nowIso });
         usersStore.set(dep.userId, userRec);
         updateAgentMemberStats(dep.userId, { addDeposit: dep.amount, firstDeposit: true });
         dep.credited = true;
         savePersistedStore();
-
-        io.emit("wallet:updated", {
-          userId: dep.userId,
-          balance: userRec.balance,
-          requestId: dep.id
-        });
+        io.emit("wallet:updated", { userId: dep.userId, balance: userRec.balance, requestId: dep.id });
       }
       badge = "\n\n<b>အခြေအနေ: အောင်မြင်ပါသည် (အကောင့်ထဲ ငွေထည့်ပြီးပါပြီ)</b>";
-      await tgRequest("answerCallbackQuery", {
-        callback_query_id: cq.id,
-        text: "အကောင့်ထဲ ငွေသွင်းထည့်ပြီးပါပြီ။"
-      });
     } else if (action === "reject") {
       dep.status = "rejected";
       savePersistedStore();
       badge = "\n\n<b>အခြေအနေ: ပယ်ချလိုက်ပါပြီ</b>";
-      await tgRequest("answerCallbackQuery", {
-        callback_query_id: cq.id,
-        text: "ငွေသွင်းကို ပယ်ချလိုက်ပါပြီ။"
-      });
     }
-
-    const msg = cq.message;
-    if (msg) {
-      await tgRequest("editMessageText", {
-        chat_id: msg.chat.id,
-        message_id: msg.message_id,
-        text: buildDepositMessageText(dep) + badge,
-        parse_mode: "HTML",
-        reply_markup: { inline_keyboard: [] }
-      });
+    if (cq.message) {
+      await tgRequest("editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: buildDepositMessageText(dep) + badge, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } });
     }
-
     return res.json({ ok: true });
   } catch (err) {
     console.error("telegram webhook error:", err);
@@ -903,77 +584,27 @@ app.post("/api/events", async (req, res) => {
     const requestId = String(p.id || `dep_${Date.now()}`);
     const amount = Number(p.amount || 0);
     const bonus = Number(p.bonus || 0);
-    const depRecord = {
-      id: requestId,
-      userId: uid,
-      method: p.method || "KP",
-      methodLabel: p.methodLabel || p.method || "KBZ pay",
-      phone: p.phone || "",
-      amount,
-      bonus,
-      totalCredit: amount + bonus,
-      txCode: String(p.txCode || "-"),
-      time: String(b.time || p.time || nowIso),
-      status: "pending",
-      credited: false,
-      telegramChatId: ADMIN_CHAT_ID || null,
-      telegramMessageId: null
-    };
+    const depRecord = { id: requestId, userId: uid, method: p.method || "KP", methodLabel: p.methodLabel || p.method || "KBZ pay", phone: p.phone || "", amount, bonus, totalCredit: amount + bonus, txCode: String(p.txCode || "-"), time: String(b.time || p.time || nowIso), status: "pending", credited: false, telegramChatId: ADMIN_CHAT_ID || null, telegramMessageId: null };
     depositRequestsStore.set(requestId, depRecord);
     savePersistedStore();
     const tgRes = await sendDepositToTelegram(depRecord);
-    return res.json({
-      ok: true,
-      requestId,
-      status: "pending",
-      tgSent: Boolean(tgRes && tgRes.ok)
-    });
+    return res.json({ ok: true, requestId, status: "pending", tgSent: Boolean(tgRes && tgRes.ok) });
   }
-
   if (b.eventType === "withdraw_request") {
     const requestId = String(p.id || `wd_${Date.now()}`);
     const amount = Number(p.amount || 0);
     const phone = String(p.phone || p.account || "");
     const deducted = Boolean(p.deducted || p.deductOnRequest);
-
-    if (deducted && amount > 0) {
-      rec.balance = Math.max(0, Number(rec.balance || 0) - amount);
-      rec.updatedAt = nowIso;
-      usersStore.set(uid, rec);
-    }
-
-    const wdRecord = {
-      id: requestId,
-      userId: uid,
-      methodLabel: String(p.methodLabel || p.method || ""),
-      phone,
-      amount,
-      deducted,
-      refunded: false,
-      time: String(b.time || p.time || nowIso),
-      status: "pending",
-      telegramChatId: ADMIN_CHAT_ID || null,
-      telegramMessageId: null
-    };
+    if (deducted && amount > 0) { rec.balance = Math.max(0, Number(rec.balance || 0) - amount); rec.updatedAt = nowIso; usersStore.set(uid, rec); }
+    const wdRecord = { id: requestId, userId: uid, methodLabel: String(p.methodLabel || p.method || ""), phone, amount, deducted, refunded: false, time: String(b.time || p.time || nowIso), status: "pending", telegramChatId: ADMIN_CHAT_ID || null, telegramMessageId: null };
     withdrawRequestsStore.set(requestId, wdRecord);
     savePersistedStore();
     const tgRes = await sendWithdrawToTelegram(wdRecord);
-    return res.json({
-      ok: true,
-      requestId,
-      status: "pending",
-      balance: rec.balance,
-      tgSent: Boolean(tgRes && tgRes.ok)
-    });
+    return res.json({ ok: true, requestId, status: "pending", balance: rec.balance, tgSent: Boolean(tgRes && tgRes.ok) });
   }
-
   if (b.eventType === "deposit") {
     const amt = Number(p.amount || 0);
-    if (amt > 0) {
-      rec.totalDeposit = Number(rec.totalDeposit || 0) + amt;
-      rec.deposits.unshift({ amount: amt, note: p.note || "ငွေသွင်း", time: b.time || nowIso });
-      updateAgentMemberStats(uid, { addDeposit: amt, firstDeposit: true });
-    }
+    if (amt > 0) { rec.totalDeposit = Number(rec.totalDeposit || 0) + amt; rec.deposits.unshift({ amount: amt, note: p.note || "ငွေသွင်း", time: b.time || nowIso }); updateAgentMemberStats(uid, { addDeposit: amt, firstDeposit: true }); }
   } else if (b.eventType === "balance_credit") {
     const amt = Number(p.amount || 0);
     if (Number.isFinite(p.balance)) rec.balance = Math.max(0, Number(p.balance));
@@ -981,20 +612,11 @@ app.post("/api/events", async (req, res) => {
   } else if (b.eventType === "bonus") {
     const rb = Number(p.requiredBet || 0);
     rec.bonuses.unshift({ title: p.title || "ဘောနပ်", amount: Number(p.amount || 0), requiredBet: rb, time: b.time || nowIso });
-    rec.requiredBet += rb;
-    rec.remainingBet += rb;
+    rec.requiredBet += rb; rec.remainingBet += rb;
   } else if (b.eventType === "player_bet") {
     const bet = Number(p.betAmount || p.amount || 0);
-    if (bet > 0) {
-      if (p.deductBalance) {
-        rec.balance = Math.max(0, Number(rec.balance || 0) - bet);
-      }
-      rec.remainingBet = Math.max(0, Number(rec.remainingBet || 0) - bet);
-      rec.bets.unshift({ amount: bet, remainingAfter: rec.remainingBet, time: b.time || nowIso });
-      updateAgentMemberStats(uid, { addBet: bet });
-    }
+    if (bet > 0) { if (p.deductBalance) rec.balance = Math.max(0, Number(rec.balance || 0) - bet); rec.remainingBet = Math.max(0, Number(rec.remainingBet || 0) - bet); rec.bets.unshift({ amount: bet, remainingAfter: rec.remainingBet, time: b.time || nowIso }); updateAgentMemberStats(uid, { addBet: bet }); }
   }
-
   rec.updatedAt = nowIso;
   usersStore.set(uid, rec);
   savePersistedStore();
@@ -1003,7 +625,5 @@ app.post("/api/events", async (req, res) => {
 
 server.listen(PORT, async () => {
   console.log(`Server running on http://localhost:${PORT}`);
-  if (WEBHOOK_URL && TG_API) {
-    await tgRequest("setWebhook", { url: WEBHOOK_URL });
-  }
+  if (WEBHOOK_URL && TG_API) await tgRequest("setWebhook", { url: WEBHOOK_URL });
 });
