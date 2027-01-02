@@ -1,4 +1,6 @@
 (function () {
+  "use strict";
+
   var BASE_GAME_URL = "https://yeh79457-blip.github.io/Yd245lottery/";
 
   var STORAGE_KEY = "yd245_agent_members_v1";
@@ -151,6 +153,14 @@
     return digits || "11552420";
   }
 
+  function getServerBase() {
+    var base = String(window.YD245_SERVER_BASE || "").replace(/\/+$/, "");
+    if (base) return base;
+    var evUrl = String(window.YD245_SERVER_URL || "");
+    if (evUrl.indexOf("/api/events") !== -1) return evUrl.replace(/\/api\/events.*$/, "");
+    return "";
+  }
+
   function getAgentStorageKey(baseKey) {
     return baseKey + "_" + getCurrentPlayerId();
   }
@@ -202,7 +212,6 @@
     var d = loadJson(STORAGE_KEY, []);
     var arr = Array.isArray(d) ? d.slice() : [];
 
-    // unscoped fallback list မှာ ကိုယ့် agentId နဲ့ ကိုက်တာရှိရင် ပေါင်းထည့်မယ်
     try {
       var rawFb = localStorage.getItem(STORAGE_KEY);
       if (rawFb) {
@@ -225,6 +234,53 @@
 
   function saveMembers(list) {
     saveJson(STORAGE_KEY, list);
+  }
+
+  function syncMembersFromServer() {
+    var base = getServerBase();
+    var uid = getCurrentPlayerId();
+    if (!base || !uid || typeof fetch !== "function") return;
+
+    fetch(base + "/api/invites/members?agentId=" + encodeURIComponent(uid))
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        var serverList = data && Array.isArray(data.members) ? data.members : [];
+        if (!serverList.length) return;
+
+        var merged = loadMembers();
+        var map = {};
+        merged.forEach(function (m) {
+          if (m && m.id) map[String(m.id)] = m;
+        });
+
+        serverList.forEach(function (sm) {
+          if (!sm || !sm.id) return;
+          var key = String(sm.id);
+          var prev = map[key] || {};
+          map[key] = {
+            id: key,
+            phone: String(sm.phone || prev.phone || ""),
+            name: String(sm.name || prev.name || ""),
+            inviteCode: String(sm.inviteCode || prev.inviteCode || ""),
+            joinType: sm.joinType === "link" ? "link" : (prev.joinType || "code"),
+            deposit: Math.max(Number(prev.deposit || 0), Number(sm.deposit || 0)),
+            bet: Math.max(Number(prev.bet || 0), Number(sm.bet || 0)),
+            commission: Math.max(Number(prev.commission || 0), Number(sm.commission || 0)),
+            firstDeposit: Boolean(prev.firstDeposit || sm.firstDeposit),
+            joinedAt: String(sm.joinedAt || prev.joinedAt || formatNowStamp()),
+            date: String(sm.date || prev.date || formatIsoYmd(getTodayDateObj()))
+          };
+        });
+
+        var finalList = Object.keys(map).map(function (k) { return map[k]; });
+        saveMembers(finalList);
+        state.members = finalList;
+        if (state.open && state.view === "main") updateMainDynamicSections();
+      })
+      .catch(function () {});
   }
 
   function loadBonuses() {
@@ -293,6 +349,13 @@
   function creditMyAccountDirect(amount) {
     var amt = formatCommNum(amount);
     if (amt <= 0) return;
+
+    if (window.YD245WalletHook && typeof window.YD245WalletHook.credit === "function") {
+      try {
+        window.YD245WalletHook.credit(amt);
+        return;
+      } catch (e) {}
+    }
 
     if (typeof window.yd245CreditAccountBalance === "function") {
       try { window.yd245CreditAccountBalance(amt); } catch (e) {}
@@ -369,7 +432,6 @@
 
   reloadAccountState();
 
-  // login.js ကနေ invite-joined dispatch လုပ်တဲ့အခါ စာရင်းထဲ ထည့်/ပေါင်းမယ်
   window.addEventListener("yd245:invite-joined", function (ev) {
     var d = ev && ev.detail ? ev.detail : {};
     var myUid = getCurrentPlayerId();
@@ -709,7 +771,7 @@
     return (
       '<div class="yd245-na-header"><button type="button" onclick="yd245BackToMainAgent()" style="background:none;border:none;color:#fff;font-size:18px;font-weight:900;cursor:pointer;">&lt;</button><strong>ဖိတ်ခေါ်ဆုကြေး</strong><button type="button" onclick="yd245CloseAgent()" style="background:none;border:none;color:#fff;font-size:18px;font-weight:900;cursor:pointer;">&times;</button></div>' +
       '<div class="yd245-na-scroll"><div class="yd245-ir-banner"><div class="yd245-ir-banner-title">သူငယ်ချင်းဖိတ်ခေါ်ပြီးငွေသွင်းပါ</div><div class="yd245-ir-banner-date">2025-10-15 - 2030-10-16</div></div>' +
-      '<div class="yd245-ir-quick-row"><button type="button" class="yd245-ir-quick-btn" onclick="yd245OpenInviteSubModal(\'rules\')"><span class="yd245-ir-quick-icon" style="background:#dbeafe;">📜</span><span>စည်းမျဉ်း</span></button><button type="button" class="yd245-ir-quick-btn" onclick="yd245OpenInviteSubModal(\'records\')"><span class="yd245-ir-quick-icon" style="background:#dcfce7;">📋</span><span>မှတ်တမ်း</span></button></div>' +
+      '<div class="yd245-ir-quick-row"><button type="button" class="yd245-ir-quick-btn" onclick="yd245OpenInviteSubModal(\'rules\')"><span class="yd245-ir-quick-icon" style="background:#dbeafe;">📜</span><span>စည်းမျဉ်း</span></button><button type="button" class="yd245-ir-quick-btn" onclick="yd245OpenInviteSubModal(\'records\')"><span class="yd245-ir-quick-icon" style="background:#dcfce7;">🧾</span><span>မှတ်တမ်း</span></button></div>' +
       cardsHtml + "</div>" + subModalHtml
     );
   }
@@ -755,6 +817,35 @@
     });
   }
 
+  function buildMainDynamicHtml() {
+    var s = calcSummary(state.members, state.selectedDateIso);
+    var visibleMembers = getFilteredMembers();
+    var membersHtml = visibleMembers.length
+      ? visibleMembers.map(function (m) {
+          var viaLabel = m.joinType === "link" ? "လင့်မှဝင်" : "ကုတ်မှဝင်";
+          var phLabel = m.phone ? " (" + String(m.phone) + ")" : "";
+          return '<div class="yd245-na-member-card"><div class="yd245-na-member-id"><span>ID: ' + String(m.id || "-") + phLabel + '</span><span class="yd245-na-member-badge">' + viaLabel + '</span></div><div class="yd245-na-member-line"><span>ငွေသွင်း</span><strong>' + Number(m.deposit || 0) + '</strong></div><div class="yd245-na-member-line"><span>လောင်းကြေး</span><strong>' + Number(m.bet || 0) + '</strong></div><div class="yd245-na-member-line"><span>ကော်မရှင်</span><strong>' + Number(m.commission || 0) + "</strong></div></div>";
+        }).join("")
+      : '<div class="yd245-na-empty">လက်အောက်ငယ်သား စာရင်း 0 ရှိပါသည်။</div>';
+
+    return {
+      commVal: String(s.todayCommission),
+      statsHtml:
+        '<div class="yd245-na-stat-card"><div class="yd245-na-row-center"><div class="yd245-na-num">' + s.regCount + '</div><div class="yd245-na-lbl">စာရင်းသွင်းသူ</div></div><div class="yd245-na-row-2col"><div><div class="yd245-na-num">' + s.depositUsers + '</div><div class="yd245-na-lbl">ငွေသွင်းဦးရေ</div></div><div><div class="yd245-na-num">' + s.depositAmount + '</div><div class="yd245-na-lbl">ငွေသွင်းပမာဏ</div></div></div><div class="yd245-na-row-2col"><div><div class="yd245-na-num">' + s.betUsers + '</div><div class="yd245-na-lbl">လောင်းသူဦးရေ</div></div><div><div class="yd245-na-num">' + s.betAmount + '</div><div class="yd245-na-lbl">လောင်းကြေးစုစုပေါင်း</div></div></div></div>' +
+        '<div class="yd245-na-sub-title">လက်အောက်ငယ်သား စာရင်း</div>' +
+        '<div class="yd245-na-member-box"><div class="yd245-na-member-stats"><div><div class="yd245-na-num">' + s.todayNewMembers + '</div><div class="yd245-na-lbl">ဒီနေ့ မန်ဘာသစ်</div></div><div><div class="yd245-na-num">' + s.totalMembers + '</div><div class="yd245-na-lbl">စုစုပေါင်းမန်ဘာ</div></div></div></div>' +
+        membersHtml
+    };
+  }
+
+  function updateMainDynamicSections() {
+    var dyn = buildMainDynamicHtml();
+    var commEl = document.getElementById("yd245NaCommVal");
+    if (commEl) commEl.textContent = dyn.commVal;
+    var statsWrap = document.getElementById("yd245NaMainDynamic");
+    if (statsWrap) statsWrap.innerHTML = dyn.statsHtml;
+  }
+
   function renderView() {
     ensureStyle();
     var wrap = document.getElementById("yd245NewAgentWrap");
@@ -772,34 +863,30 @@
       return;
     }
 
-    var s = calcSummary(state.members, state.selectedDateIso);
     var dateBtnText = getDisplayDateLabel(state.selectedDateIso);
-    var visibleMembers = getFilteredMembers();
-    var membersHtml = visibleMembers.length
-      ? visibleMembers.map(function (m) {
-          var viaLabel = m.joinType === "link" ? "လင့်မှဝင်" : "ကုတ်မှဝင်";
-          var phLabel = m.phone ? " (" + String(m.phone) + ")" : "";
-          return '<div class="yd245-na-member-card"><div class="yd245-na-member-id"><span>ID: ' + String(m.id || "-") + phLabel + '</span><span class="yd245-na-member-badge">' + viaLabel + '</span></div><div class="yd245-na-member-line"><span>ငွေသွင်း</span><strong>' + Number(m.deposit || 0) + '</strong></div><div class="yd245-na-member-line"><span>လောင်းကြေး</span><strong>' + Number(m.bet || 0) + '</strong></div><div class="yd245-na-member-line"><span>ကော်မရှင်</span><strong>' + Number(m.commission || 0) + "</strong></div></div>";
-        }).join("")
-      : '<div class="yd245-na-empty">လက်အောက်ငယ်သား စာရင်း 0 ရှိပါသည်။</div>';
+    var dyn = buildMainDynamicHtml();
 
     wrap.innerHTML =
       '<div id="yd245NewAgentPanel" onclick="event.stopPropagation()">' +
       '  <div class="yd245-na-header"><strong>YD245 အေးဂျင့်</strong><button type="button" onclick="yd245CloseAgent()" style="background:none;border:none;color:#fff;font-size:20px;font-weight:900;cursor:pointer;">&times;</button></div>' +
       '  <div class="yd245-na-scroll">' +
-      '    <div class="yd245-na-comm-box"><div class="yd245-na-hero-grid"><button type="button" class="yd245-na-invite-corner-btn" onclick="yd245OpenInviteLink()">ဖိတ်ခေါ်လင့်<br>ကူးမည်</button><div class="yd245-na-hero-center"><div class="yd245-na-comm-title">ကော်မရှင်</div><div class="yd245-na-comm-val">' + s.todayCommission + '</div><button type="button" class="yd245-na-date-btn" onclick="yd245OpenDatePicker()"><span>' + dateBtnText + '</span><span>▾</span></button></div><div aria-hidden="true"></div></div>' +
+      '    <div class="yd245-na-comm-box"><div class="yd245-na-hero-grid"><button type="button" class="yd245-na-invite-corner-btn" onclick="yd245OpenInviteLink()">ဖိတ်ခေါ်လင့်<br>ကူးမည်</button><div class="yd245-na-hero-center"><div class="yd245-na-comm-title">ကော်မရှင်</div><div id="yd245NaCommVal" class="yd245-na-comm-val">' + dyn.commVal + '</div><button type="button" class="yd245-na-date-btn" onclick="yd245OpenDatePicker()"><span>' + dateBtnText + '</span><span>▾</span></button></div><div aria-hidden="true"></div></div>' +
       '      <div class="yd245-na-search-row"><input id="yd245AgentIdSearch" type="text" class="yd245-na-search-input" placeholder="ID သို့မဟုတ် ဖုန်း ရိုက်ရှာပါ..." value="' + String(state.searchId || "").replace(/"/g, "&quot;") + '" oninput="yd245OnSearchIdInput(this.value)" />' + (state.searchId ? '<button type="button" class="yd245-na-search-clear" onclick="yd245ClearSearchId()">&times;</button>' : "") + "</div></div>" +
       '    <div class="yd245-na-action-row"><button type="button" class="yd245-na-bonus-corner-btn" onclick="yd245OpenAgentBonus()">အေးဂျင့်<br>ဘောနက်များ</button><button type="button" class="yd245-na-inv-reward-btn" onclick="yd245OpenInviteReward()">ဖိတ်ခေါ်ဆုကြေး</button><button type="button" class="yd245-na-mybonus-btn" onclick="yd245OpenMyBonuses()">မိမိဘောနက်များ</button></div>' +
-      '    <div class="yd245-na-stat-card"><div class="yd245-na-row-center"><div class="yd245-na-num">' + s.regCount + '</div><div class="yd245-na-lbl">စာရင်းသွင်းသူ</div></div><div class="yd245-na-row-2col"><div><div class="yd245-na-num">' + s.depositUsers + '</div><div class="yd245-na-lbl">ငွေသွင်းဦးရေ</div></div><div><div class="yd245-na-num">' + s.depositAmount + '</div><div class="yd245-na-lbl">ငွေသွင်းပမာဏ</div></div></div><div class="yd245-na-row-2col"><div><div class="yd245-na-num">' + s.betUsers + '</div><div class="yd245-na-lbl">လောင်းသူဦးရေ</div></div><div><div class="yd245-na-num">' + s.betAmount + '</div><div class="yd245-na-lbl">လောင်းကြေးစုစုပေါင်း</div></div></div></div>' +
-      '    <div class="yd245-na-sub-title">လက်အောက်ငယ်သား စာရင်း</div>' +
-      '    <div class="yd245-na-member-box"><div class="yd245-na-member-stats"><div><div class="yd245-na-num">' + s.todayNewMembers + '</div><div class="yd245-na-lbl">ဒီနေ့ မန်ဘာသစ်</div></div><div><div class="yd245-na-num">' + s.totalMembers + '</div><div class="yd245-na-lbl">စုစုပေါင်းမန်ဘာ</div></div></div></div>' +
-      membersHtml + "</div>" + toastHtml + "</div>";
+      '    <div id="yd245NaMainDynamic">' + dyn.statsHtml + "</div>" +
+      "  </div>" + toastHtml + "</div>";
     syncPickerModal();
   }
 
   window.yd245GetInviteLink = getInviteLink;
-  window.yd245OnSearchIdInput = function (v) { state.searchId = String(v || ""); renderView(); };
-  window.yd245ClearSearchId = function () { state.searchId = ""; renderView(); };
+  window.yd245OnSearchIdInput = function (v) {
+    state.searchId = String(v || "");
+    updateMainDynamicSections();
+  };
+  window.yd245ClearSearchId = function () {
+    state.searchId = "";
+    renderView();
+  };
   window.yd245OpenAgent = function () {
     state.open = true;
     state.view = "main";
@@ -807,6 +894,7 @@
     state.selectedDateIso = formatIsoYmd(getTodayDateObj());
     reloadAccountState();
     renderView();
+    syncMembersFromServer();
   };
   window.yd245CloseAgent = function () { state.open = false; state.pickerOpen = false; state.inviteSubModal = ""; renderView(); };
   window.yd245OpenInviteLink = function () { copyLinkText(getInviteLink()); state.view = "invite"; renderView(); };
