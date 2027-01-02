@@ -95,6 +95,19 @@ const withdrawRequestsStore = new Map();
 const invitesStore = new Map(); // agentId -> member[]
 const processedBetIds = new Set();
 
+function normalizeAgentId(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  // ဥပမာ 1155242024511552420 လို နှစ်ခါထပ်နေရင် မူလ ID ကို ပြန်ယူတယ်
+  const match245 = digits.match(/^(\d{5,12})245\1$/);
+  if (match245 && match245[1]) return match245[1];
+  if (digits.length > 12 && digits.length % 2 === 0) {
+    const half = digits.slice(0, digits.length / 2);
+    if (digits === half + half) return half;
+  }
+  return digits;
+}
+
 function emptyUser(uid) {
   return {
     userId: uid,
@@ -474,7 +487,7 @@ app.get("/health", (req, res) => {
 
 app.post("/api/invites/bind", (req, res) => {
   const b = req.body || {};
-  const agentId = String(b.agentId || b.inviteCode || "").replace(/\D/g, "");
+  const agentId = normalizeAgentId(b.agentId || b.inviteCode || "");
   const member = b.member || {};
   const memberId = String(member.id || member.uid || "").trim();
   if (!agentId || !memberId) {
@@ -505,11 +518,19 @@ app.post("/api/invites/bind", (req, res) => {
 
 app.get("/api/invites/members", (req, res) => {
   const raw = String(req.query.agentId || "").trim();
-  const agentId = raw.replace(/\D/g, "");
+  const rawDigits = raw.replace(/\D/g, "");
+  const agentId = normalizeAgentId(raw);
   if (!agentId) return res.status(400).json({ ok: false, error: "Missing agentId" });
-  const direct = invitesStore.get(agentId) || [];
-  const members = direct.length ? direct : (invitesStore.get(raw) || []);
-  res.json({ ok: true, agentId, members });
+
+  const merged = new Map();
+  [invitesStore.get(agentId), invitesStore.get(rawDigits), invitesStore.get(raw)].forEach((arr) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach((m) => {
+      if (m && m.id != null) merged.set(String(m.id), m);
+    });
+  });
+
+  res.json({ ok: true, agentId, members: Array.from(merged.values()) });
 });
 
 app.get("/api/games", (req, res) => {
