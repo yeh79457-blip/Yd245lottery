@@ -194,48 +194,29 @@
     return true;
   }
 
-  function readTurnover() {
+  function clearLegacyTurnover() {
     var uid = getPlayerId();
     try {
-      var raw = localStorage.getItem(TURNOVER_KEY + "_" + uid) || localStorage.getItem(TURNOVER_KEY);
-      var obj = raw ? JSON.parse(raw) : null;
-      if (obj && typeof obj === "object") {
-        return {
-          requiredBet: Math.max(0, Number(obj.requiredBet || 0)),
-          remainingBet: Math.max(0, Number(obj.remainingBet || 0))
-        };
-      }
+      localStorage.removeItem(TURNOVER_KEY + "_" + uid);
+      localStorage.removeItem(TURNOVER_KEY);
     } catch (_) {}
+  }
+
+  function readTurnover() {
+    clearLegacyTurnover();
     return { requiredBet: 0, remainingBet: 0 };
   }
 
-  function writeTurnover(obj) {
-    var uid = getPlayerId();
-    var clean = {
-      requiredBet: Math.max(0, Number(obj.requiredBet || 0)),
-      remainingBet: Math.max(0, Number(obj.remainingBet || 0))
-    };
-    try {
-      localStorage.setItem(TURNOVER_KEY + "_" + uid, JSON.stringify(clean));
-      localStorage.setItem(TURNOVER_KEY, JSON.stringify(clean));
-    } catch (_) {}
-    window.dispatchEvent(new CustomEvent("yd245:turnover-updated", { detail: clean }));
+  function writeTurnover() {
+    clearLegacyTurnover();
   }
 
-  function addTurnoverRequirement(amount) {
-    var add = Math.max(0, Number(amount || 0));
-    if (!add) return;
-    var cur = readTurnover();
-    writeTurnover({ requiredBet: cur.requiredBet + add, remainingBet: cur.remainingBet + add });
-    if (state.open) render();
+  function addTurnoverRequirement() {
+    clearLegacyTurnover();
   }
 
-  function deductTurnoverOnBet(betAmount) {
-    var bet = Math.max(0, Number(betAmount || 0));
-    if (!bet) return;
-    var cur = readTurnover();
-    writeTurnover({ requiredBet: cur.requiredBet, remainingBet: Math.max(0, cur.remainingBet - bet) });
-    if (state.open) render();
+  function deductTurnoverOnBet() {
+    clearLegacyTurnover();
   }
 
   function readDailyCount() {
@@ -504,6 +485,7 @@
   function render() {
     ensureStyle();
     ensureDailyResetWatcher();
+    clearLegacyTurnover();
     var overlay = document.getElementById("yd245WdOverlay");
     if (!overlay) {
       overlay = document.createElement("div");
@@ -520,7 +502,6 @@
     var bal = readBalance();
     var accounts = readAccounts();
     var boundAcct = accounts[state.method] || null;
-    var turnover = readTurnover();
     var daily = readDailyCount();
     var leftTimes = Math.max(0, DAILY_LIMIT - daily.used);
 
@@ -574,13 +555,12 @@
       acctHtml +
       '  <div class="yd245-wd-card">' +
       '    <div class="yd245-wd-inp-row"><strong style="color:#fda4af;">K</strong><input id="yd245WdAmtInp" type="number" min="10000" max="1000000" step="100" class="yd245-wd-inp" value="' + state.amount + '" placeholder="ပမာဏကို ထည့်ပါ။"><button type="button" class="yd245-wd-all-btn" onclick="yd245WdFillAll()">အားလုံး</button></div>' +
-      '    <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#fecdd3;margin-top:10px;"><span>ထုတ်ယူနိုင်သော လက်ကျန်</span><strong>' + (turnover.remainingBet <= 0 ? fmtK(bal) : fmtK(0)) + "</strong></div>" +
+      '    <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#fecdd3;margin-top:10px;"><span>ထုတ်ယူနိုင်သော လက်ကျန်</span><strong>' + fmtK(bal) + "</strong></div>" +
       '    <div id="yd245WdErr" class="yd245-wd-err">' + state.error + "</div>" +
       '    <div id="yd245WdMsg" class="yd245-wd-msg">' + state.msg + "</div>" +
       '    <button type="button" class="yd245-wd-cta" style="margin-top:10px;" onclick="yd245WdSubmit()">ငွေထုတ်</button>' +
       "  </div>" +
       '  <div class="yd245-wd-rules">' +
-      "    • လောင်းကြေးထိုးရန်လိုအပ်သော ငွေပမာဏ <strong>" + fmtK(turnover.remainingBet) + "</strong><br>" +
       '    • ည ၁၂ နာရီ ရီရန်ကျန်ချိန် <strong id="yd245WdMidnightCd">' + getMidnightCountdown() + "</strong><br>" +
       "    • ယနေ့ငွေထုတ်အကြိမ် လက်ကျန် <strong>" + leftTimes + " / " + DAILY_LIMIT + "</strong><br>" +
       "    • အနည်းဆုံး ငွေထုတ်ပမာဏ <strong>" + fmtK(MIN_WITHDRAW) + "</strong> - " + fmtK(MAX_WITHDRAW) + "<br>" +
@@ -609,6 +589,7 @@
   }
 
   window.yd245OpenWithdraw = function () {
+    clearLegacyTurnover();
     state.open = true;
     state.view = "main";
     state.error = "";
@@ -670,13 +651,6 @@
     var amt = Number(state.amount || 0);
     if (!isFinite(amt) || amt < MIN_WITHDRAW) { state.error = "ငွေထုတ်ပမာဏ အနည်းဆုံး 10000"; render(); return; }
     if (bal < MIN_WITHDRAW || amt > bal) { state.error = "လက်ကျန်ငွေ မလောက်ပါပြီ။"; render(); return; }
-
-    var turnover = readTurnover();
-    if (turnover.remainingBet > 0) {
-      state.error = "လောင်းကြေး " + fmtK(turnover.remainingBet) + " ထိုးပြီးမှ ငွေထုတ်ရမည်။";
-      render();
-      return;
-    }
 
     var daily = readDailyCount();
     if (daily.used >= DAILY_LIMIT) {
@@ -745,61 +719,12 @@
       });
   };
 
-  function onBetPlaced(e) {
-    var d = (e && e.detail) || {};
-    var bet = Number(d.amount || d.betAmount || 0);
-    if (bet > 0) deductTurnoverOnBet(bet);
-  }
-
-  document.addEventListener("yd245:deposit-approved", function (e) {
-    var amt = Number((e.detail || {}).amount || 0);
-    if (amt > 0) addTurnoverRequirement(amt);
-  });
-
-  window.addEventListener("yd245:bonus-added", function (e) {
-    var amt = Number((e.detail || {}).amount || 0);
-    if (amt > 0) addTurnoverRequirement(amt);
-  });
-
-  window.addEventListener("yd245:bet-placed", onBetPlaced);
-  document.addEventListener("yd245:bet-placed", onBetPlaced);
-
   window.addEventListener("yd245:balance-updated", function (e) {
     var d = e && e.detail ? e.detail : {};
     var nextBal = Number(d.balance);
     if (!isFinite(nextBal) || nextBal < 0) return;
-
-    if (state.lastKnownBal === null) {
-      state.lastKnownBal = nextBal;
-      return;
-    }
-
-    var delta = nextBal - state.lastKnownBal;
     state.lastKnownBal = nextBal;
-
-    if (state.suppressBalTurnoverSync || d.skipTurnoverSync) return;
-
-    if (d.reason === "bet_debit") {
-      if (delta < 0) deductTurnoverOnBet(Math.abs(delta));
-      return;
-    }
-    if (
-      d.reason === "bet_payout" ||
-      d.reason === "withdraw_request" ||
-      d.reason === "withdraw_refund" ||
-      d.reason === "withdraw_update"
-    ) {
-      return;
-    }
-
-    if (delta < 0) {
-      deductTurnoverOnBet(Math.abs(delta));
-      return;
-    }
-
-    if (delta > 0 && d.reason === "deposit") {
-      addTurnoverRequirement(delta);
-    }
+    if (state.open && state.view === "main") render();
   });
 
   window.yd245AddTurnover = addTurnoverRequirement;
@@ -827,4 +752,6 @@
     },
     true
   );
+
+  clearLegacyTurnover();
 })();
