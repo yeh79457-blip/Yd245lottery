@@ -27,6 +27,7 @@ const TG_API = BOT_TOKEN ? `https://api.telegram.org/bot${BOT_TOKEN}` : "";
 
 const DATA_DIR = path.join(__dirname, "data");
 const STORE_FILE = path.join(DATA_DIR, "store.json");
+const COMMISSION_RATE = 0.006;
 
 const GAME_CONFIGS = {
   wingo: { key: "wingo", name: "WinGo", durationSec: 30, salt: "SALT_WG_901" },
@@ -143,6 +144,32 @@ function savePersistedStore() {
 }
 
 loadPersistedStore();
+
+function updateAgentMemberStats(memberUid, opts) {
+  const uid = String(memberUid || "").replace(/\D/g, "");
+  if (!uid) return;
+  const addDeposit = Number((opts && opts.addDeposit) || 0);
+  const addBet = Number((opts && opts.addBet) || 0);
+  const firstDeposit = Boolean(opts && opts.firstDeposit);
+  let changed = false;
+
+  for (const [, list] of invitesStore.entries()) {
+    if (!Array.isArray(list)) continue;
+    for (const m of list) {
+      if (!m || String(m.id) !== uid) continue;
+      if (addDeposit > 0) {
+        m.deposit = Number(m.deposit || 0) + addDeposit;
+        if (firstDeposit) m.firstDeposit = true;
+      }
+      if (addBet > 0) {
+        m.bet = Number(m.bet || 0) + addBet;
+        m.commission = Math.round(Number(m.bet || 0) * COMMISSION_RATE * 1000) / 1000;
+      }
+      changed = true;
+    }
+  }
+  if (changed) savePersistedStore();
+}
 
 function fmtK(n) {
   return "K" + Number(n || 0).toLocaleString("en-US", {
@@ -447,16 +474,17 @@ app.get("/health", (req, res) => {
 
 app.post("/api/invites/bind", (req, res) => {
   const b = req.body || {};
-  const agentId = String(b.agentId || "").replace(/\D/g, "");
+  const agentId = String(b.agentId || b.inviteCode || "").replace(/\D/g, "");
   const member = b.member || {};
-  if (!agentId || !member.id) {
+  const memberId = String(member.id || member.uid || "").trim();
+  if (!agentId || !memberId) {
     return res.status(400).json({ ok: false, error: "Invalid agentId or member" });
   }
   const list = invitesStore.get(agentId) || [];
-  const exists = list.some((m) => String(m.id) === String(member.id));
+  const exists = list.some((m) => String(m.id) === memberId);
   if (!exists) {
     list.unshift({
-      id: String(member.id),
+      id: memberId,
       agentId,
       phone: String(member.phone || ""),
       name: String(member.name || ""),
@@ -476,9 +504,11 @@ app.post("/api/invites/bind", (req, res) => {
 });
 
 app.get("/api/invites/members", (req, res) => {
-  const agentId = String(req.query.agentId || "").replace(/\D/g, "");
+  const raw = String(req.query.agentId || "").trim();
+  const agentId = raw.replace(/\D/g, "");
   if (!agentId) return res.status(400).json({ ok: false, error: "Missing agentId" });
-  const members = invitesStore.get(agentId) || [];
+  const direct = invitesStore.get(agentId) || [];
+  const members = direct.length ? direct : (invitesStore.get(raw) || []);
   res.json({ ok: true, agentId, members });
 });
 
@@ -533,6 +563,7 @@ app.post("/api/deposit", (req, res) => {
     time: (req.body && req.body.time) || nowIso
   });
   usersStore.set(uid, rec);
+  updateAgentMemberStats(uid, { addDeposit: amt, firstDeposit: true });
   savePersistedStore();
   io.emit("wallet:updated", { userId: uid, balance: rec.balance, reason: "deposit" });
   res.json({ ok: true, wallet: { userId: uid, balance: rec.balance, totalDeposit: rec.totalDeposit, updatedAt: nowIso } });
@@ -568,6 +599,7 @@ app.post("/api/bet/debit", (req, res) => {
   });
   if (betId) processedBetIds.add(betId);
   usersStore.set(uid, rec);
+  updateAgentMemberStats(uid, { addBet: amt });
   savePersistedStore();
   io.emit("wallet:updated", { userId: uid, balance: rec.balance, reason: "bet_debit", gameKey: b.gameKey || "unknown" });
   res.json({ ok: true, userId: uid, balance: rec.balance, remainingBet: rec.remainingBet });
@@ -795,6 +827,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
           time: nowIso
         });
         usersStore.set(dep.userId, userRec);
+        updateAgentMemberStats(dep.userId, { addDeposit: dep.amount, firstDeposit: true });
         dep.credited = true;
         savePersistedStore();
 
@@ -918,6 +951,7 @@ app.post("/api/events", async (req, res) => {
     if (amt > 0) {
       rec.totalDeposit = Number(rec.totalDeposit || 0) + amt;
       rec.deposits.unshift({ amount: amt, note: p.note || "ငွေသွင်း", time: b.time || nowIso });
+      updateAgentMemberStats(uid, { addDeposit: amt, firstDeposit: true });
     }
   } else if (b.eventType === "balance_credit") {
     const amt = Number(p.amount || 0);
@@ -936,6 +970,7 @@ app.post("/api/events", async (req, res) => {
       }
       rec.remainingBet = Math.max(0, Number(rec.remainingBet || 0) - bet);
       rec.bets.unshift({ amount: bet, remainingAfter: rec.remainingBet, time: b.time || nowIso });
+      updateAgentMemberStats(uid, { addBet: bet });
     }
   }
 
