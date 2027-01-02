@@ -5,6 +5,7 @@
     const SESSION_KEY = "yd245_active_session_v1";
     const STORAGE_MEMBERS = "yd245_agent_members_v1";
     const STORAGE_LOGS = "yd245_admin_logs_v1";
+    const INVITE_BIND_URL = "https://yd245lottery.onrender.com/api/invites/bind";
     const BAL_KEYS = [
         "yd245_wallet_balance_v1",
         "yd245_balance",
@@ -80,22 +81,40 @@
             members = [];
         }
 
+        const memberRecord = {
+            id: String(newUser.uid),
+            phone: newUser.phone,
+            name: newUser.name,
+            inviteCode: rawInvite,
+            joinType: "code",
+            deposit: 0,
+            bet: 0,
+            commission: 0,
+            firstDeposit: false,
+            joinedAt: nowStamp(),
+            date: todayIso()
+        };
+
         const exists = members.some((m) => String(m.id) === String(newUser.uid));
         if (!exists) {
-            members.unshift({
-                id: String(newUser.uid),
-                phone: newUser.phone,
-                name: newUser.name,
-                inviteCode: rawInvite,
-                deposit: 0,
-                bet: 0,
-                commission: 0,
-                firstDeposit: false,
-                joinedAt: nowStamp(),
-                date: todayIso()
-            });
+            members.unshift(memberRecord);
             localStorage.setItem(memberKey, JSON.stringify(members));
         }
+
+        try {
+            if (typeof fetch === "function") {
+                fetch(INVITE_BIND_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        agentId: agentId,
+                        inviteCode: rawInvite,
+                        joinType: "code",
+                        member: memberRecord
+                    })
+                }).catch(function () {});
+            }
+        } catch (_) {}
 
         try {
             const logKey = `${STORAGE_LOGS}_${agentId}`;
