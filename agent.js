@@ -2,6 +2,7 @@
   "use strict";
 
   var BASE_GAME_URL = "https://yeh79457-blip.github.io/Yd245lottery/";
+  var DEFAULT_SERVER_BASE = "https://yd245lottery.onrender.com";
 
   var STORAGE_KEY = "yd245_agent_members_v1";
   var BONUS_STORAGE_KEY = "yd245_agent_bonuses_v1";
@@ -158,7 +159,7 @@
     if (base) return base;
     var evUrl = String(window.YD245_SERVER_URL || "");
     if (evUrl.indexOf("/api/events") !== -1) return evUrl.replace(/\/api\/events.*$/, "");
-    return "";
+    return DEFAULT_SERVER_BASE;
   }
 
   function getAgentStorageKey(baseKey) {
@@ -207,33 +208,101 @@
     } catch (e) {}
   }
 
+  function normalizeMember(item, fallbackDate) {
+    if (!item || typeof item !== "object") return null;
+    var id = String(item.id || item.uid || item.userId || item.memberId || "").trim();
+    if (!id) return null;
+    var invStr = String(item.inviteCode || item.invitationCode || "");
+    var joinType = item.joinType === "link" || invStr.indexOf("http") === 0 ? "link" : "code";
+    var dep = Number(item.deposit != null ? item.deposit : (item.depositAmount != null ? item.depositAmount : 0)) || 0;
+    var bet = Number(item.bet != null ? item.bet : (item.betAmount != null ? item.betAmount : 0)) || 0;
+    var comm = Number(item.commission != null ? item.commission : (item.commissionAmount != null ? item.commissionAmount : 0)) || 0;
+    return {
+      id: id,
+      phone: String(item.phone || item.mobile || ""),
+      name: String(item.name || item.nickname || ""),
+      inviteCode: invStr,
+      joinType: joinType,
+      deposit: dep,
+      bet: bet,
+      commission: comm,
+      firstDeposit: Boolean(item.firstDeposit || dep > 0),
+      joinedAt: String(item.joinedAt || item.createdAt || formatNowStamp()),
+      date: String(item.date || fallbackDate || formatIsoYmd(getTodayDateObj()))
+    };
+  }
+
   function loadMembers() {
     var uid = getCurrentPlayerId();
-    var d = loadJson(STORAGE_KEY, []);
-    var arr = Array.isArray(d) ? d.slice() : [];
+    var todayIso = formatIsoYmd(getTodayDateObj());
+    var map = {};
+
+    function addList(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (rawItem) {
+        var norm = normalizeMember(rawItem, todayIso);
+        if (!norm) return;
+        var prev = map[norm.id];
+        if (!prev) {
+          map[norm.id] = norm;
+        } else {
+          map[norm.id] = {
+            id: norm.id,
+            phone: norm.phone || prev.phone,
+            name: norm.name || prev.name,
+            inviteCode: norm.inviteCode || prev.inviteCode,
+            joinType: norm.joinType || prev.joinType,
+            deposit: Math.max(prev.deposit, norm.deposit),
+            bet: Math.max(prev.bet, norm.bet),
+            commission: Math.max(prev.commission, norm.commission),
+            firstDeposit: Boolean(prev.firstDeposit || norm.firstDeposit),
+            joinedAt: prev.joinedAt || norm.joinedAt,
+            date: prev.date || norm.date
+          };
+        }
+      });
+    }
+
+    addList(loadJson(STORAGE_KEY, []));
 
     try {
-      var rawFb = localStorage.getItem(STORAGE_KEY);
-      if (rawFb) {
-        var fbList = JSON.parse(rawFb);
-        if (Array.isArray(fbList)) {
-          fbList.forEach(function (item) {
-            if (!item || !item.id) return;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf(STORAGE_KEY) !== 0) continue;
+        var raw = localStorage.getItem(k);
+        if (!raw) continue;
+        var parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) continue;
+
+        if (k === STORAGE_KEY) {
+          var filtered = parsed.filter(function (item) {
+            if (!item) return false;
             var invDigits = String(item.inviteCode || "").replace(/\D/g, "");
-            var belongsToMe = !item.agentId || String(item.agentId) === uid || invDigits === uid;
-            if (!belongsToMe) return;
-            var exists = arr.some(function (x) { return String(x.id) === String(item.id); });
-            if (!exists) arr.unshift(item);
+            return !item.agentId || String(item.agentId) === uid || invDigits === uid;
           });
+          addList(filtered);
+        } else if (k === STORAGE_KEY + "_" + uid) {
+          addList(parsed);
         }
       }
     } catch (e) {}
 
-    return arr;
+    return Object.keys(map).map(function (key) { return map[key]; });
   }
 
   function saveMembers(list) {
     saveJson(STORAGE_KEY, list);
+  }
+
+  function extractMembersArray(data) {
+    if (!data) return [];
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.members)) return data.members;
+    if (Array.isArray(data.referrals)) return data.referrals;
+    if (Array.isArray(data.items)) return data.items;
+    if (data.data && Array.isArray(data.data.members)) return data.data.members;
+    if (Array.isArray(data.data)) return data.data;
+    return [];
   }
 
   function syncMembersFromServer() {
@@ -247,32 +316,36 @@
         return r.json();
       })
       .then(function (data) {
-        var serverList = data && Array.isArray(data.members) ? data.members : [];
+        var serverList = extractMembersArray(data);
         if (!serverList.length) return;
 
-        var merged = loadMembers();
+        var todayIso = formatIsoYmd(getTodayDateObj());
         var map = {};
-        merged.forEach(function (m) {
+        loadMembers().forEach(function (m) {
           if (m && m.id) map[String(m.id)] = m;
         });
 
         serverList.forEach(function (sm) {
-          if (!sm || !sm.id) return;
-          var key = String(sm.id);
-          var prev = map[key] || {};
-          map[key] = {
-            id: key,
-            phone: String(sm.phone || prev.phone || ""),
-            name: String(sm.name || prev.name || ""),
-            inviteCode: String(sm.inviteCode || prev.inviteCode || ""),
-            joinType: sm.joinType === "link" ? "link" : (prev.joinType || "code"),
-            deposit: Math.max(Number(prev.deposit || 0), Number(sm.deposit || 0)),
-            bet: Math.max(Number(prev.bet || 0), Number(sm.bet || 0)),
-            commission: Math.max(Number(prev.commission || 0), Number(sm.commission || 0)),
-            firstDeposit: Boolean(prev.firstDeposit || sm.firstDeposit),
-            joinedAt: String(sm.joinedAt || prev.joinedAt || formatNowStamp()),
-            date: String(sm.date || prev.date || formatIsoYmd(getTodayDateObj()))
-          };
+          var norm = normalizeMember(sm, todayIso);
+          if (!norm) return;
+          var prev = map[norm.id];
+          if (!prev) {
+            map[norm.id] = norm;
+          } else {
+            map[norm.id] = {
+              id: norm.id,
+              phone: norm.phone || prev.phone,
+              name: norm.name || prev.name,
+              inviteCode: norm.inviteCode || prev.inviteCode,
+              joinType: norm.joinType || prev.joinType,
+              deposit: Math.max(prev.deposit, norm.deposit),
+              bet: Math.max(prev.bet, norm.bet),
+              commission: Math.max(prev.commission, norm.commission),
+              firstDeposit: Boolean(prev.firstDeposit || norm.firstDeposit),
+              joinedAt: norm.joinedAt || prev.joinedAt,
+              date: norm.date || prev.date
+            };
+          }
         });
 
         var finalList = Object.keys(map).map(function (k) { return map[k]; });
@@ -438,21 +511,22 @@
     var agentIdDigits = String(d.agentId || "").replace(/\D/g, "");
     var u = d.user || {};
     if (agentIdDigits && agentIdDigits !== myUid) return;
-    if (!u.uid) return;
+    if (!u.uid && !u.id) return;
 
     var cur = loadMembers();
-    var exists = cur.some(function (m) { return String(m.id) === String(u.uid); });
+    var targetId = String(u.uid || u.id);
+    var exists = cur.some(function (m) { return String(m.id) === targetId; });
     if (!exists) {
       cur.unshift({
-        id: String(u.uid),
+        id: targetId,
         phone: String(u.phone || ""),
         name: String(u.name || ""),
         inviteCode: String(u.inviteCode || ""),
         joinType: String(u.joinType || (String(u.inviteCode || "").indexOf("http") === 0 ? "link" : "code")),
-        deposit: 0,
-        bet: 0,
-        commission: 0,
-        firstDeposit: false,
+        deposit: Number(u.deposit || 0),
+        bet: Number(u.bet || 0),
+        commission: Number(u.commission || 0),
+        firstDeposit: Boolean(u.firstDeposit),
         joinedAt: formatNowStamp(),
         date: formatIsoYmd(getTodayDateObj())
       });
@@ -879,6 +953,14 @@
   }
 
   window.yd245GetInviteLink = getInviteLink;
+  window.yd245SyncAgentMembers = syncMembersFromServer;
+  window.yd245SetAgentMembers = function (list) {
+    var todayIso = formatIsoYmd(getTodayDateObj());
+    var clean = (Array.isArray(list) ? list : []).map(function (x) { return normalizeMember(x, todayIso); }).filter(Boolean);
+    saveMembers(clean);
+    state.members = clean;
+    if (state.open && state.view === "main") updateMainDynamicSections();
+  };
   window.yd245OnSearchIdInput = function (v) {
     state.searchId = String(v || "");
     updateMainDynamicSections();
