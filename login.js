@@ -26,6 +26,18 @@
         return String(val || "").replace(/\D/g, "").trim();
     }
 
+    function normalizeAgentIdClient(raw) {
+        const digits = cleanDigits(raw);
+        if (!digits) return "";
+        const match245 = digits.match(/^(\d{5,12})245\1$/);
+        if (match245 && match245[1]) return match245[1];
+        if (digits.length > 12 && digits.length % 2 === 0) {
+            const half = digits.slice(0, digits.length / 2);
+            if (digits === half + half) return half;
+        }
+        return digits;
+    }
+
     function todayIso() {
         const d = new Date();
         const p = (n) => (n < 10 ? "0" + n : String(n));
@@ -50,36 +62,22 @@
         try {
             const url = new URL(window.location.href);
             const params = url.searchParams;
-            const keys = ["ref", "invite", "inviteCode", "code", "agent", "u"];
+            const keys = ["ref", "invite", "inviteCode", "code", "agent", "u", "invitationCode"];
             for (const k of keys) {
                 const v = (params.get(k) || "").trim();
                 if (v) return v;
             }
             const hash = String(window.location.hash || "");
-            const m = hash.match(/(?:ref|invite|code)=([^&]+)/i);
+            const m = hash.match(/(?:ref|invite|code|invitationCode)=([^&]+)/i);
             if (m && m[1]) return decodeURIComponent(m[1]).trim();
         } catch (_) {}
         return "";
     }
 
-    function bindInviteToAgent(newUser) {
+    async function bindInviteToAgent(newUser) {
         const rawInvite = String((newUser && newUser.inviteCode) || "").trim();
-        const agentId = cleanDigits(rawInvite);
+        const agentId = normalizeAgentIdClient(rawInvite);
         if (!agentId) return;
-
-        const memberKey = `${STORAGE_MEMBERS}_${agentId}`;
-        let members = [];
-        try {
-            const parsed = JSON.parse(localStorage.getItem(memberKey) || "null");
-            if (Array.isArray(parsed)) {
-                members = parsed;
-            } else {
-                const fallback = JSON.parse(localStorage.getItem(STORAGE_MEMBERS) || "[]");
-                members = Array.isArray(fallback) ? fallback : [];
-            }
-        } catch (_) {
-            members = [];
-        }
 
         const memberRecord = {
             id: String(newUser.uid),
@@ -95,6 +93,20 @@
             date: todayIso()
         };
 
+        const memberKey = `${STORAGE_MEMBERS}_${agentId}`;
+        let members = [];
+        try {
+            const parsed = JSON.parse(localStorage.getItem(memberKey) || "null");
+            if (Array.isArray(parsed)) {
+                members = parsed;
+            } else {
+                const fallback = JSON.parse(localStorage.getItem(STORAGE_MEMBERS) || "[]");
+                members = Array.isArray(fallback) ? fallback : [];
+            }
+        } catch (_) {
+            members = [];
+        }
+
         const exists = members.some((m) => String(m.id) === String(newUser.uid));
         if (!exists) {
             members.unshift(memberRecord);
@@ -103,7 +115,7 @@
 
         try {
             if (typeof fetch === "function") {
-                fetch(INVITE_BIND_URL, {
+                await fetch(INVITE_BIND_URL, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -112,7 +124,7 @@
                         joinType: "code",
                         member: memberRecord
                     })
-                }).catch(function () {});
+                });
             }
         } catch (_) {}
 
@@ -447,7 +459,7 @@
         document.getElementById("yd245LoginTab").addEventListener("click", () => setTab("login"));
         document.getElementById("yd245RegTab").addEventListener("click", () => setTab("register"));
 
-        document.getElementById("yd245RegisterForm").addEventListener("submit", (e) => {
+        document.getElementById("yd245RegisterForm").addEventListener("submit", async (e) => {
             e.preventDefault();
 
             const rawPh = document.getElementById("yd245RegPh").value;
@@ -491,7 +503,7 @@
             users.push(newUser);
             saveUsers(users);
             syncUserBalanceToStorage(newUser.uid, 0, { silentEvent: true });
-            bindInviteToAgent(newUser);
+            await bindInviteToAgent(newUser);
 
             if (errEl) errEl.textContent = "";
             showLobbyScreen(newUser);
