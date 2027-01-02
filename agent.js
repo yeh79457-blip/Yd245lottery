@@ -80,6 +80,12 @@
     return Number(p[1]) + "." + Number(p[2]) + "." + p[0];
   }
   function todayIso() { return isoFromDate(new Date()); }
+  function prevIsoDate(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return todayIso();
+    var dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) - 1);
+    return isoFromDate(dt);
+  }
   function nowStamp() {
     var d = new Date();
     return isoFromDate(d) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
@@ -283,13 +289,6 @@
     } catch (e) {}
   }
 
-  function isCommissionVisibleForDate(isoDate) {
-    var now = new Date();
-    var tIso = isoFromDate(now);
-    if (isoDate !== tIso) return true;
-    return now.getHours() >= 0 && (now.getHours() > 0 || now.getMinutes() > 0 || now.getSeconds() > 0);
-  }
-
   var state = {
     open: false,
     view: "main",
@@ -401,7 +400,7 @@
         '<div class="yd245-rule-title">အေးဂျင့် လမ်းညွှန်ချက်နှင့် စည်းကမ်းချက်များ</div>' +
         '<ul class="yd245-rule-list">' +
         '<li>မိမိ၏ ဖိတ်ခေါ်လင့်မှတစ်ဆင့် စာရင်းသွင်းပြီး ငွေဖြည့်ကစားသော မန်ဘာများအတွက် ဖိတ်ခေါ်ဆုကြေးနှင့် ကော်မရှင် ရရှိမည်။</li>' +
-        '<li>လက်အောက်မန်ဘာများ၏ လောင်းကြေးအပေါ် ကော်မရှင် 0.6% တွက်ချက်ပေးမည် (ည 12:00 ကျော်မှ ပေါ်မည်)။</li>' +
+        '<li>လက်အောက်မန်ဘာများ၏ လောင်းကြေးအပေါ် ကော်မရှင် 0.6% တွက်ချက်ပေးမည် (ည 12:00 ကျော်မှ T+1 ပေါ်မည်)။</li>' +
         '<li>နေ့စဉ် Check-in ဆုကြေးရယူရန် တစ်ရက် ငွေသွင်း K5,000 ပြည့်မီရမည်။</li>' +
         '<li>အကောင့်ပွားခြင်း၊ ကိုယ့်အကောင့်ကိုယ် ပြန်ဖိတ်ခြင်း သို့မဟုတ် လိမ်လည်မှုပြုလုပ်ပါက ဆုကြေးများ ပယ်ဖျက်ခံရနိုင်သည်။</li>' +
         '</ul>' +
@@ -480,36 +479,40 @@
     }
 
     var selDate = state.selectedDate || todayIso();
+    var settledDate = prevIsoDate(selDate);
+    var isSettled = selDate !== todayIso();
+
     var dateOptions = getRecentDates(15).map(function (iso) {
       var sel = iso === selDate ? " selected" : "";
       return '<option value="' + iso + '"' + sel + '>' + dotFromIso(iso) + "</option>";
     }).join("");
 
-    var dateMembers = d.members.filter(function (m) {
-      var mDate = String(m.date || todayIso());
-      return mDate <= selDate;
-    });
+    var settledMembers = isSettled
+      ? d.members.filter(function (m) {
+          return String(m.date || todayIso()) <= settledDate;
+        })
+      : [];
 
     var q = state.search.trim().toLowerCase();
     var filtered = q
-      ? dateMembers.filter(function (m) {
+      ? settledMembers.filter(function (m) {
           return String(m.id).toLowerCase().indexOf(q) !== -1 || String(m.phone || "").toLowerCase().indexOf(q) !== -1;
         })
-      : dateMembers;
+      : settledMembers;
 
     var depSum = 0, betSum = 0, dayNew = 0;
     var firstDepositors = [];
-    dateMembers.forEach(function (m) {
+    settledMembers.forEach(function (m) {
       var dep = Number(m.deposit || 0);
       var bet = Number(m.bet || 0);
       depSum += dep;
       betSum += bet;
-      if (String(m.date || "") === selDate) dayNew += 1;
+      if (String(m.date || "") === settledDate) dayNew += 1;
       if (dep > 0 || m.firstDeposit) firstDepositors.push(m);
     });
 
     var commRaw = Math.round(betSum * COMMISSION_RATE * 1000) / 1000;
-    var commDisplay = isCommissionVisibleForDate(selDate) ? formatKyat(commRaw) : "K0.00";
+    var commDisplay = isSettled ? formatKyat(commRaw) : "K0.00";
 
     var firstDepListHtml = firstDepositors.length
       ? firstDepositors.map(function (m) {
@@ -521,7 +524,7 @@
             '</div>'
           );
         }).join("")
-      : '<div style="text-align:center;color:#6b7280;font-size:12px;padding:8px 0;">ပထမဆုံးငွေသွင်းသူ မရှိသေးပါ။</div>';
+      : '<div style="text-align:center;color:#6b7280;font-size:12px;padding:8px 0;">မနက်ဖြန် 00:00 ကျော်မှ ပေါ်မည်။</div>';
 
     var memHtml = filtered.length
       ? filtered.map(function (m) {
@@ -546,9 +549,9 @@
       '<button type="button" class="yd245-abtn-y" onclick="yd245AgentOpenReward()">ဖိတ်ခေါ်ဆုကြေး</button>' +
       '</div>' +
       '<div class="yd245-acard">' +
-      '<div style="text-align:center;margin-bottom:8px;"><div class="yd245-anum">' + dateMembers.length + '</div><div class="yd245-albl">စုစုပေါင်းမန်ဘာ</div></div>' +
+      '<div style="text-align:center;margin-bottom:8px;"><div class="yd245-anum">' + settledMembers.length + '</div><div class="yd245-albl">စုစုပေါင်းမန်ဘာ</div></div>' +
       '<div class="yd245-a2">' +
-      '<div><div class="yd245-anum">' + dayNew + '</div><div class="yd245-albl">ရွေးထားသောရက် မန်ဘာသစ်</div></div>' +
+      '<div><div class="yd245-anum">' + dayNew + '</div><div class="yd245-albl">စာရင်းပိတ်ရက် မန်ဘာသစ်</div></div>' +
       '<div><div class="yd245-anum">' + formatKyat(depSum) + '</div><div class="yd245-albl">ငွေသွင်းစုစုပေါင်း</div></div>' +
       '</div>' +
       '<div class="yd245-a2">' +
