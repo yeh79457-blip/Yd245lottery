@@ -71,17 +71,27 @@
   var MESSENGER_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#fff" aria-label="Messenger"><path d="M12 2C6.48 2 2 6.15 2 11.27c0 2.92 1.45 5.52 3.72 7.22V22l3.4-1.87c.9.25 1.87.39 2.88.39 5.52 0 10-4.15 10-9.27S17.52 2 12 2zm1.07 12.48l-2.54-2.71-4.96 2.71 5.46-5.79 2.6 2.71 4.9-2.71-5.46 5.79z"/></svg>';
 
   function pad2(n) { return n < 10 ? "0" + n : String(n); }
-  function todayIso() {
-    var d = new Date();
+  function isoFromDate(d) {
     return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
-  function todayDot() {
-    var d = new Date();
-    return (d.getMonth() + 1) + "." + d.getDate() + "." + d.getFullYear();
+  function dotFromIso(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return iso;
+    return Number(p[1]) + "." + Number(p[2]) + "." + p[0];
   }
+  function todayIso() { return isoFromDate(new Date()); }
   function nowStamp() {
     var d = new Date();
-    return todayIso() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+    return isoFromDate(d) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+  function getRecentDates(days) {
+    var out = [];
+    var now = new Date();
+    for (var i = 0; i < days; i++) {
+      var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push(isoFromDate(dt));
+    }
+    return out;
   }
   function formatKyat(num) {
     var n = Number(num || 0);
@@ -116,7 +126,7 @@
       var m = normalizeAgentId(el.textContent);
       if (m) return m;
     }
-    return "78125398";
+    return "54287614";
   }
 
   function getServerBase() {
@@ -273,9 +283,17 @@
     } catch (e) {}
   }
 
+  function isCommissionVisibleForDate(isoDate) {
+    var now = new Date();
+    var tIso = isoFromDate(now);
+    if (isoDate !== tIso) return true;
+    return now.getHours() >= 0 && (now.getHours() > 0 || now.getMinutes() > 0 || now.getSeconds() > 0);
+  }
+
   var state = {
     open: false,
     view: "main",
+    selectedDate: todayIso(),
     search: "",
     toast: "",
     syncText: "",
@@ -326,6 +344,8 @@
       ".yd245-ah{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#dc2626;color:#fff;}" +
       ".yd245-as{flex:1;overflow-y:auto;padding:12px;}" +
       ".yd245-abox{background:linear-gradient(180deg,#16a34a 0%,#22c55e 100%);color:#fff;border-radius:14px;padding:14px;text-align:center;margin-bottom:10px;}" +
+      ".yd245-date-row{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:8px;}" +
+      ".yd245-date-sel{background:#fff;color:#15803d;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;cursor:pointer;}" +
       ".yd245-arow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}" +
       ".yd245-abtn{background:#fff;color:#15803d;border:1px solid #bbf7d0;border-radius:10px;padding:9px 6px;font-size:11.5px;font-weight:800;cursor:pointer;}" +
       ".yd245-abtn-y{background:#fef08a;color:#991b1b;border:1px solid #fde047;border-radius:10px;padding:9px 6px;font-size:11.5px;font-weight:800;cursor:pointer;}" +
@@ -381,7 +401,7 @@
         '<div class="yd245-rule-title">အေးဂျင့် လမ်းညွှန်ချက်နှင့် စည်းကမ်းချက်များ</div>' +
         '<ul class="yd245-rule-list">' +
         '<li>မိမိ၏ ဖိတ်ခေါ်လင့်မှတစ်ဆင့် စာရင်းသွင်းပြီး ငွေဖြည့်ကစားသော မန်ဘာများအတွက် ဖိတ်ခေါ်ဆုကြေးနှင့် ကော်မရှင် ရရှိမည်။</li>' +
-        '<li>လက်အောက်မန်ဘာများ၏ လောင်းကြေးအပေါ် ကော်မရှင် 0.6% တွက်ချက်ပေးမည်။</li>' +
+        '<li>လက်အောက်မန်ဘာများ၏ လောင်းကြေးအပေါ် ကော်မရှင် 0.6% တွက်ချက်ပေးမည် (ည 12:00 ကျော်မှ ပေါ်မည်)။</li>' +
         '<li>နေ့စဉ် Check-in ဆုကြေးရယူရန် တစ်ရက် ငွေသွင်း K5,000 ပြည့်မီရမည်။</li>' +
         '<li>အကောင့်ပွားခြင်း၊ ကိုယ့်အကောင့်ကိုယ် ပြန်ဖိတ်ခြင်း သို့မဟုတ် လိမ်လည်မှုပြုလုပ်ပါက ဆုကြေးများ ပယ်ဖျက်ခံရနိုင်သည်။</li>' +
         '</ul>' +
@@ -459,24 +479,37 @@
       return;
     }
 
+    var selDate = state.selectedDate || todayIso();
+    var dateOptions = getRecentDates(15).map(function (iso) {
+      var sel = iso === selDate ? " selected" : "";
+      return '<option value="' + iso + '"' + sel + '>' + dotFromIso(iso) + "</option>";
+    }).join("");
+
+    var dateMembers = d.members.filter(function (m) {
+      var mDate = String(m.date || todayIso());
+      return mDate <= selDate;
+    });
+
     var q = state.search.trim().toLowerCase();
     var filtered = q
-      ? d.members.filter(function (m) {
+      ? dateMembers.filter(function (m) {
           return String(m.id).toLowerCase().indexOf(q) !== -1 || String(m.phone || "").toLowerCase().indexOf(q) !== -1;
         })
-      : d.members;
+      : dateMembers;
 
-    var depSum = 0, betSum = 0, todayNew = 0, tIsoNow = todayIso();
+    var depSum = 0, betSum = 0, dayNew = 0;
     var firstDepositors = [];
-    d.members.forEach(function (m) {
+    dateMembers.forEach(function (m) {
       var dep = Number(m.deposit || 0);
       var bet = Number(m.bet || 0);
       depSum += dep;
       betSum += bet;
-      if (m.date === tIsoNow) todayNew += 1;
+      if (String(m.date || "") === selDate) dayNew += 1;
       if (dep > 0 || m.firstDeposit) firstDepositors.push(m);
     });
-    var comm = Math.round(betSum * COMMISSION_RATE * 1000) / 1000;
+
+    var commRaw = Math.round(betSum * COMMISSION_RATE * 1000) / 1000;
+    var commDisplay = isCommissionVisibleForDate(selDate) ? formatKyat(commRaw) : "K0.00";
 
     var firstDepListHtml = firstDepositors.length
       ? firstDepositors.map(function (m) {
@@ -484,7 +517,7 @@
           return (
             '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid #f1f5f9;font-size:12.5px;">' +
             '<div><strong>ID: ' + m.id + '</strong> <span style="color:#6b7280;">(' + (m.phone || "-") + ')</span></div>' +
-            '<strong style="color:#16a34a;">K' + amt + '</strong>' +
+            '<strong style="color:#16a34a;">' + formatKyat(amt) + '</strong>' +
             '</div>'
           );
         }).join("")
@@ -492,7 +525,7 @@
 
     var memHtml = filtered.length
       ? filtered.map(function (m) {
-          return '<div class="yd245-acard"><div style="display:flex;justify-content:space-between;font-weight:900;margin-bottom:4px;"><span>ID: ' + m.id + '</span><span>' + (m.phone || "-") + '</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>ငွေသွင်း: K' + Number(m.deposit || 0) + '</span><span>လောင်းကြေး: K' + Number(m.bet || 0) + '</span></div></div>';
+          return '<div class="yd245-acard"><div style="display:flex;justify-content:space-between;font-weight:900;margin-bottom:4px;"><span>ID: ' + m.id + '</span><span>' + (m.phone || "-") + '</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>ငွေသွင်း: ' + formatKyat(m.deposit || 0) + '</span><span>လောင်းကြေး: ' + formatKyat(m.bet || 0) + '</span></div></div>';
         }).join("")
       : '<div class="yd245-acard" style="text-align:center;color:#6b7280;">လက်အောက်ငယ်သား စာရင်း 0 ရှိပါသည်။</div>';
 
@@ -504,8 +537,8 @@
       '<div class="yd245-abox">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><button type="button" class="yd245-abtn" onclick="yd245AgentOpenInvite()">ဖိတ်ခေါ်လင့်</button><button type="button" class="yd245-abtn" style="padding:5px 8px;" onclick="yd245AgentSync()">Refresh</button></div>' +
       '<div style="font-size:12px;font-weight:800;">ကော်မရှင်</div>' +
-      '<div style="font-size:28px;font-weight:900;margin:4px 0;">' + comm + '</div>' +
-      '<div style="font-size:12px;margin-bottom:8px;">' + todayDot() + '</div>' +
+      '<div style="font-size:28px;font-weight:900;margin:4px 0;">' + commDisplay + '</div>' +
+      '<div class="yd245-date-row"><select class="yd245-date-sel" onchange="yd245AgentSetDate(this.value)">' + dateOptions + '</select></div>' +
       '<input class="yd245-ainp" style="margin:0;" placeholder="ID သို့မဟုတ် ဖုန်း ရိုက်ရှာပါ..." value="' + state.search.replace(/"/g, "&quot;") + '" oninput="yd245AgentSearch(this.value)" />' +
       '</div>' +
       '<div class="yd245-arow">' +
@@ -513,13 +546,13 @@
       '<button type="button" class="yd245-abtn-y" onclick="yd245AgentOpenReward()">ဖိတ်ခေါ်ဆုကြေး</button>' +
       '</div>' +
       '<div class="yd245-acard">' +
-      '<div style="text-align:center;margin-bottom:8px;"><div class="yd245-anum">' + d.members.length + '</div><div class="yd245-albl">စုစုပေါင်းမန်ဘာ</div></div>' +
+      '<div style="text-align:center;margin-bottom:8px;"><div class="yd245-anum">' + dateMembers.length + '</div><div class="yd245-albl">စုစုပေါင်းမန်ဘာ</div></div>' +
       '<div class="yd245-a2">' +
-      '<div><div class="yd245-anum">' + todayNew + '</div><div class="yd245-albl">ဒီနေ့ မန်ဘာသစ်</div></div>' +
-      '<div><div class="yd245-anum">K' + depSum + '</div><div class="yd245-albl">ငွေသွင်းစုစုပေါင်း</div></div>' +
+      '<div><div class="yd245-anum">' + dayNew + '</div><div class="yd245-albl">ရွေးထားသောရက် မန်ဘာသစ်</div></div>' +
+      '<div><div class="yd245-anum">' + formatKyat(depSum) + '</div><div class="yd245-albl">ငွေသွင်းစုစုပေါင်း</div></div>' +
       '</div>' +
       '<div class="yd245-a2">' +
-      '<div><div class="yd245-anum">K' + betSum + '</div><div class="yd245-albl">လောင်းကြေးစုစုပေါင်း</div></div>' +
+      '<div><div class="yd245-anum">' + formatKyat(betSum) + '</div><div class="yd245-albl">လောင်းကြေးစုစုပေါင်း</div></div>' +
       '<div><div class="yd245-anum">' + firstDepositors.length + '</div><div class="yd245-albl">ပထမဆုံးငွေသွင်းသူ</div></div>' +
       '</div>' +
       '</div>' +
@@ -531,7 +564,8 @@
       "</div>" + toastHtml + "</div>";
   }
 
-  window.yd245OpenAgent = function () { state.data = loadData(); state.open = true; state.view = "main"; render(); syncFromServer(); };
+  window.yd245OpenAgent = function () { state.data = loadData(); state.selectedDate = todayIso(); state.open = true; state.view = "main"; render(); syncFromServer(); };
+  window.yd245AgentSetDate = function (iso) { state.selectedDate = String(iso || todayIso()); render(); };
   window.yd245AgentSync = function () { syncFromServer(); };
   window.yd245AgentClose = function () { state.open = false; render(); };
   window.yd245AgentBack = function () { state.view = "main"; render(); };
