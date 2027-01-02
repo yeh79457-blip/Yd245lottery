@@ -29,6 +29,16 @@ const DATA_DIR = path.join(__dirname, "data");
 const STORE_FILE = path.join(DATA_DIR, "store.json");
 const COMMISSION_RATE = 0.006;
 
+function formatMyanmarDateYmd(ms) {
+  const mm = new Date(ms + 6.5 * 3600 * 1000);
+  return `${mm.getUTCFullYear()}${String(mm.getUTCMonth() + 1).padStart(2, "0")}${String(mm.getUTCDate()).padStart(2, "0")}`;
+}
+
+function getMyanmarDateIso(ms = Date.now()) {
+  const mm = new Date(ms + 6.5 * 3600 * 1000);
+  return `${mm.getUTCFullYear()}-${String(mm.getUTCMonth() + 1).padStart(2, "0")}-${String(mm.getUTCDate()).padStart(2, "0")}`;
+}
+
 const GAME_CONFIGS = {
   wingo: { key: "wingo", name: "WinGo", durationSec: 30, salt: "SALT_WG_901" },
   like_go_lottery: { key: "like_go_lottery", name: "Like go lottery", durationSec: 30, salt: "SALT_LG_307" },
@@ -146,12 +156,14 @@ function updateAgentMemberStats(memberUid, opts) {
   const addDeposit = Number((opts && opts.addDeposit) || 0);
   const addBet = Number((opts && opts.addBet) || 0);
   const firstDeposit = Boolean(opts && opts.firstDeposit);
+  const todayMm = getMyanmarDateIso();
   let changed = false;
 
   for (const [, list] of invitesStore.entries()) {
     if (!Array.isArray(list)) continue;
     for (const m of list) {
       if (!m || String(m.id) !== uid) continue;
+      if (!m.date) m.date = todayMm;
       if (addDeposit > 0) {
         m.deposit = Number(m.deposit || 0) + addDeposit;
         if (firstDeposit) m.firstDeposit = true;
@@ -260,10 +272,6 @@ async function sendWithdrawToTelegram(rec) {
 }
 
 const rooms = {};
-function formatMyanmarDateYmd(ms) {
-  const mm = new Date(ms + 6.5 * 3600 * 1000);
-  return `${mm.getUTCFullYear()}${String(mm.getUTCMonth() + 1).padStart(2, "0")}${String(mm.getUTCDate()).padStart(2, "0")}`;
-}
 function buildPeriodId(gameKey, bucket, startedAt) {
   return `${gameKey.toUpperCase()}-${formatMyanmarDateYmd(startedAt)}-${bucket}`;
 }
@@ -359,7 +367,7 @@ app.post("/api/invites/bind", (req, res) => {
       deposit: Number(member.deposit || 0), bet: Number(member.bet || 0), commission: Number(member.commission || 0),
       firstDeposit: Boolean(member.firstDeposit),
       joinedAt: String(member.joinedAt || new Date().toISOString()),
-      date: String(member.date || new Date().toISOString().slice(0, 10))
+      date: String(member.date || getMyanmarDateIso())
     });
     invitesStore.set(agentId, list);
     savePersistedStore();
